@@ -74,6 +74,8 @@ $similar = [];                                         // 似た場所（同じ�
 if ($s) { try { $similar = sb_rpc('spots_similar', ['p_id' => $id, 'p_limit' => 6]) ?? []; } catch (Throwable $e) { $similar = []; } }
 $facts = [];                                           // 承認済みの事実（DB変更180。誰にでも出す）。取れなくてもページは出す
 if ($s) { try { $facts = sb_rpc('facts_for_spot', ['p_id' => $id]) ?? []; } catch (Throwable $e) { $facts = []; } }
+$contacts = [];                                        // 近くの公園・川・漁港の管理者（DB変更295）。取れなくてもページは出す
+if ($s) { try { $contacts = sb_rpc('contacts_for_spot', ['p_id' => $id]) ?? []; } catch (Throwable $e) { $contacts = []; } }
 
 if (!$s || (($s['data_status'] ?? '') === 'archived' && !current_user())) {
     http_response_code(404);
@@ -271,7 +273,7 @@ page_header(sn($s) . '（' . ($s['category_name'] ?? '') . '・' . (AREA_LABEL[$
         <h2>撮影の相談先の目安</h2>
         <ul class="permits">
           <?php foreach ($permits as $k): [$t, $d] = PERMIT_HINTS[$k]; ?>
-            <li><strong><?= h($t) ?></strong><span><?= h($d) ?><?= $k === 'road' ? ' ' . h(police_hint($s['area_code'] ?? null)) : '' ?></span></li>
+            <li><strong><?= h($t) ?></strong><span><?= h($d) ?><?= $k === 'road' ? ' ' . h(police_hint($s['area_code'] ?? null)) : '' ?><?php $ch = contact_hints($k, $contacts, $s['area_code'] ?? null); ?><?= $ch !== '' ? ' ' . h($ch) : '' ?></span></li>
           <?php endforeach; ?>
           <li><strong>まとめて相談</strong><span>福岡市内のロケは、福岡フィルムコミッションが撮影の相談・調整の窓口になれる場合があります。<?php if (cfg('ffc_url')): ?><a href="<?= h(cfg('ffc_url')) ?>" target="_blank" rel="noopener">サイト</a><?php endif; ?></span></li>
         </ul>
