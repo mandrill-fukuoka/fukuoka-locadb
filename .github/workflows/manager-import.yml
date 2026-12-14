@@ -1,0 +1,35 @@
+# 公園・川・漁港の管理者（国土数値情報 P13・W05・C09）を取り込む（DB変更295が先。撮影の相談先の目安。AIなし・費用ゼロ）
+#  - dry_run：試しに入れて数え、取り消す（本番には残らない）
+#  - apply：manager_features を作り直す（件数の安全装置つき）。データの版が変わったときだけ。月次には入れていない
+name: manager-import
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry_run（読み取りのみ）/ apply（取り込む）"
+        type: choice
+        options: [dry_run, apply]
+        default: dry_run
+concurrency:
+  group: ${{ inputs.mode == 'apply' && 'database' || format('manager-import-{0}', github.run_id) }}
+  cancel-in-progress: false
+jobs:
+  managers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: 取り込み
+        shell: bash
+        run: |
+          python -m locadb.manager_features --${MODE//_/-} --out managers-out | tee managers.log
+          { echo '```json'; tail -1 managers.log; echo '```'; echo "モード：$MODE"; } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODE: ${{ inputs.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: managers, path: managers-out/, retention-days: 7 }

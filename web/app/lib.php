@@ -263,6 +263,60 @@ function police_hint(?string $areaCode): string {
          . '博多港の港湾内は博多臨港警察署、福岡空港の周辺は福岡空港警察署になる場合があります。';
 }
 
+// 公園・川・漁港の相談先の目安（DB変更295。contacts_for_spot の結果から文面を組む）。
+//  区の窓口は福岡市の案内（準用河川・普通河川・公園の行為許可）：各区の維持管理課。博多区・中央区・西区は管理調整課
+const WARD_MAINT = ['fuk-higashi' => '東区役所 維持管理課', 'fuk-hakata' => '博多区役所 管理調整課', 'fuk-chuo' => '中央区役所 管理調整課',
+                    'fuk-minami' => '南区役所 維持管理課', 'fuk-jonan' => '城南区役所 維持管理課', 'fuk-sawara' => '早良区役所 維持管理課',
+                    'fuk-nishi' => '西区役所 管理調整課'];
+// 二級河川のうち、日常の管理を福岡市が行っている川（福岡市 道路下水道局の案内）
+const RIVER_CITY_DAILY = ['唐の原川', '綿打川', '吉塚新川', '上牟田川', '薬院新川', '若久川', '七隈川', '名柄川', '七寺川', '江ノ口川',
+                          '周船寺川', '水崎川', '下の谷川'];
+
+function ward_maint(?string $areaCode): string {
+    return WARD_MAINT[$areaCode ?? ''] ?? '区役所の維持管理課（博多区・中央区・西区は管理調整課）';
+}
+
+function park_hint(?array $p, ?string $areaCode): string {
+    if (!$p || empty($p['name'])) return '';
+    $n = $p['name']; $m = (string)($p['manager'] ?? '');
+    if (str_starts_with($m, '国')) return "近くの公園：{$n}（国営公園）。撮影は公園の管理センターに相談してください。";
+    if ($m === '福岡県') return "近くの公園：{$n}（県営公園）。業としての撮影は、福岡県が委ねた指定管理者への許可申請になります。";
+    if ($m === '福岡市') return "近くの公園：{$n}（福岡市の公園）。業としての撮影は公園内行為許可が要り、窓口は" . ward_maint($areaCode)
+                              . '（公園係）が目安です。指定管理者がいる公園は指定管理者が受け付けます。';
+    return "近くの公園：{$n}（管理者：{$m}）。";
+}
+
+function river_hint(?array $r, ?string $areaCode): string {
+    if (!$r || empty($r['name'])) return '';
+    $n = $r['name']; $sec = (string)($r['section'] ?? '');
+    if ($sec === '1' || $sec === '5') return "近くの川：{$n}（一級河川の直轄区間。管理者は国）。国土交通省の河川事務所に確認してください。";
+    if ($sec === '4' || $sec === '8') return "近くの川：{$n}（準用河川・普通河川など。管理者は福岡市）。窓口は" . ward_maint($areaCode) . 'が目安です。';
+    if ($sec !== '2' && $sec !== '3' && $sec !== '6') return '';
+    $kind = $sec === '3' ? '二級河川' : '一級河川の指定区間';
+    if (in_array($n, RIVER_CITY_DAILY, true))
+        return "近くの川：{$n}（{$kind}。管理者は福岡県）。日常の管理は福岡市が行っているので、まず" . ward_maint($areaCode) . 'へ相談するのが目安です。';
+    $office = (($r['system_code'] ?? '') === '400010' || $n === '桜井川') ? '福岡県 福岡県土整備事務所 前原支所' : '福岡県 福岡県土整備事務所';
+    $up = in_array($n, ['御笠川', '那珂川'], true) ? '（御笠川の金島橋・那珂川の番托井堰より上流は那珂県土整備事務所）' : '';
+    return "近くの川：{$n}（{$kind}。管理者は福岡県）。窓口は{$office}{$up}が目安です。";
+}
+
+function port_hint(?array $f): string {
+    if (!$f || empty($f['name'])) return '';
+    $coop = trim((string)($f['coop'] ?? ''));
+    $coopText = $coop === '' ? '' : '関係する漁協は' . (str_ends_with($coop, '漁協') ? $coop : $coop . '漁協') . '。';
+    return "近くの漁港：{$f['name']}漁港（管理者：{$f['manager']}）。{$coopText}";
+}
+
+function contact_hints(string $permitKind, array $contacts, ?string $areaCode): string {
+    $t = match ($permitKind) {
+        'park'  => park_hint($contacts['park'] ?? null, $areaCode),
+        'river' => river_hint($contacts['river'] ?? null, $areaCode),
+        'sea'   => port_hint($contacts['fishing_port'] ?? null),
+        default => '',
+    };
+    return $t === '' ? '' : $t . '（国土数値情報の古い版にもとづく目安）';
+}
+
 // アクセス解析（Cloudflare Web Analytics。Cookieなし・個人を特定しない）。トークン未設定、またはログイン中（自分の閲覧）は出さない
 function analytics_tag(): string {
     $t = (string)cfg('cf_analytics_token', '');
