@@ -89,7 +89,7 @@ const PERMIT_HINTS = [
     'road'     => ['道路上での撮影', '道路使用許可は所轄の警察署。歩道・車道に機材を置く、人を止める場合に必要になることがあります。'],
     'shop'     => ['商店街・店舗の前', '商店街の振興組合や、店舗・建物の管理者への事前相談が必要です。'],
     'park'     => ['公園', '公園の管理者（福岡市の公園管理の窓口、または指定管理者）への申請が必要な場合があります。'],
-    'river'    => ['川・河川敷', '河川の管理者（国・福岡県・福岡市のいずれか。川によって異なります）への確認が必要です。護岸・河川敷への立入にも注意してください。'],
+    'river'    => ['川・河川敷', '河川の管理者（国・福岡県・市町のいずれか。川によって異なります）への確認が必要です。護岸・河川敷への立入にも注意してください。'],
     'sea'      => ['港・海岸・砂浜', '港湾・海岸・漁港の管理者（博多港は福岡市港湾空港局など）や漁協への確認が必要です。岸壁・ふ頭は立入制限があります。'],
     'facility' => ['学校・病院・公共施設', '敷地外からの外観撮影が前提です。敷地内・建物内は施設管理者の許可が必要です。病院・学校周辺では利用者への配慮が必要です。'],
     'store'    => ['店舗・飲食店', '営業中の店舗は店主・運営会社の許可が必要です（チェーン店は本部への申請になることが多い）。店内の撮影、客や従業員が写る場合の肖像、看板・商標・メニューの扱いにも注意してください。'],
@@ -194,7 +194,7 @@ page_header(sn($s) . '（' . ($s['category_name'] ?? '') . '・' . (AREA_LABEL[$
         <p class="small terrain">ドローンの目安：<?= !empty($s['drone']['did']) ? '人口集中地区の中です（飛行には許可・承認が必要になる場合があります）' : '人口集中地区の外です' ?><?= !empty($s['drone']['airport_near']) ? '。福岡空港に近く、空港周辺の空域の制限に当たる可能性があります' : '' ?>
           <span class="muted">（国土数値情報の人口集中地区（平成27年）と滑走路からの距離による目安。飛行の可否は判断しません。実際の飛行は<a href="https://www.mlit.go.jp/koku/info/" target="_blank" rel="noopener">国土交通省</a>の最新の情報で確認してください）</span></p>
       <?php endif; ?>
-      <?php if (!empty($s['aed']) && is_array($s['aed'])): $aed = $s['aed']; $aedLines = aed_lines($aed); $aedSrc = $aed['source'] ?? []; ?>
+      <?php if (!empty($s['aed']) && is_array($s['aed']) && !isset(METRO_LABEL[$s['area_code'] ?? ''])): $aed = $s['aed']; $aedLines = aed_lines($aed); $aedSrc = $aed['source'] ?? []; ?>
         <p class="small terrain"><?php if ($aedLines): ?>近くのAED（福岡市に登録された施設・半径<?= (int)($aed['radius_m'] ?? 300) ?>m以内、近い順）：<br><?= implode('<br>', array_map('h', $aedLines)) ?><?php
               if ((int)($aed['total'] ?? 0) > count($aedLines)): ?><br>ほか <?= (int)$aed['total'] - count($aedLines) ?> 件<?php endif; ?>
           <?php else: ?>近くのAED：半径<?= (int)($aed['radius_m'] ?? 300) ?>m以内に、福岡市に登録された施設のAEDはありません<?php endif; ?>
@@ -275,7 +275,11 @@ page_header(sn($s) . '（' . ($s['category_name'] ?? '') . '・' . (AREA_LABEL[$
           <?php foreach ($permits as $k): [$t, $d] = PERMIT_HINTS[$k]; ?>
             <li><strong><?= h($t) ?></strong><span><?= h($d) ?><?= $k === 'road' ? ' ' . h(police_hint($s['area_code'] ?? null)) : '' ?><?php $ch = contact_hints($k, $contacts, $s['area_code'] ?? null); ?><?= $ch !== '' ? ' ' . h($ch) : '' ?></span></li>
           <?php endforeach; ?>
+          <?php if (isset(METRO_LABEL[$s['area_code'] ?? ''])): ?>
+          <li><strong>まとめて相談</strong><span><?= h(METRO_LABEL[$s['area_code']]) ?>のロケは、<?= h(ward_maint($s['area_code'])) ?>（観光・商工の担当など）が最初の相談先の目安です。</span></li>
+          <?php else: ?>
           <li><strong>まとめて相談</strong><span>福岡市内のロケは、福岡フィルムコミッションが撮影の相談・調整の窓口になれる場合があります。<?php if (cfg('ffc_url')): ?><a href="<?= h(cfg('ffc_url')) ?>" target="_blank" rel="noopener">サイト</a><?php endif; ?></span></li>
+          <?php endif; ?>
         </ul>
         <?php $p = $s['practical'] ?? null; $past = is_array($p['past_productions'] ?? null) ? $p['past_productions'] : []; ?>
         <?php if ($p && ($p['permit_required'] || $p['permit_contact'] || $p['restrictions'] || $p['notes'] || $past)): ?>

@@ -24,6 +24,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from . import region
 
 WARN, INFO = "warn", "info"          # warn：誤りの疑いが強い / info：人が見て判断する
 
@@ -95,8 +96,14 @@ def dist_m(lat1, lon1, lat2, lon2) -> float:
     return math.hypot(dx, dy)
 
 
+METRO_ADDR_RE = re.compile(r"(?:糟屋郡)?(" + "|".join(n for n, _cd, _g in region.METRO.values()) + ")")
+
+
 def ward_of_address(addr: str | None) -> str | None:
     m = re.match(r"福岡市(城南区|博多区|中央区|早良区|南区|東区|西区)", addr or "")
+    if m:
+        return m.group(1)
+    m = METRO_ADDR_RE.match(addr or "")                  # 都市圏の市町（2026-12-15）。地点の区（area_name）と同じく「宇美町」の形で返す
     return m.group(1) if m else None
 
 

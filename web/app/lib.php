@@ -234,7 +234,12 @@ const SOURCE_KIND_LABEL = ['official' => '公式の情報', 'news' => '報道', 
 
 // ---------- 住所（国土地理院の逆ジオコーダー。無料・キー不要）。取れなければ null（次の収集で入る） ----------
 const GSI_MUNI = ['40131' => '福岡市東区', '40132' => '福岡市博多区', '40133' => '福岡市中央区', '40134' => '福岡市南区',
-                  '40135' => '福岡市西区', '40136' => '福岡市城南区', '40137' => '福岡市早良区'];
+                  '40135' => '福岡市西区', '40136' => '福岡市城南区', '40137' => '福岡市早良区',
+                  // 都市圏16市町（2026-12-15）
+                  '40217' => '筑紫野市', '40218' => '春日市', '40219' => '大野城市', '40220' => '宗像市', '40221' => '太宰府市',
+                  '40223' => '古賀市', '40224' => '福津市', '40230' => '糸島市', '40231' => '那珂川市', '40341' => '糟屋郡宇美町',
+                  '40342' => '糟屋郡篠栗町', '40343' => '糟屋郡志免町', '40344' => '糟屋郡須恵町', '40345' => '糟屋郡新宮町',
+                  '40348' => '糟屋郡久山町', '40349' => '糟屋郡粕屋町'];
 function gsi_address(float $lat, float $lon): ?string {
     $ch = curl_init('https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?'
                     . http_build_query(['lat' => sprintf('%.6f', $lat), 'lon' => sprintf('%.6f', $lon)]));
@@ -250,15 +255,47 @@ function gsi_address(float $lat, float $lon): ?string {
     return $addr !== '' ? $addr : null;
 }
 const MODE_LABEL = ['walk' => '徒歩', 'car' => '車', 'mixed' => '徒歩＋車', 'any' => '指定なし'];
-const AREA_LABEL = ['fuk-chuo' => '中央区', 'fuk-hakata' => '博多区', 'fuk-higashi' => '東区',
+const WARD_LABEL = ['fuk-chuo' => '中央区', 'fuk-hakata' => '博多区', 'fuk-higashi' => '東区',
                     'fuk-sawara' => '早良区', 'fuk-nishi' => '西区', 'fuk-minami' => '南区', 'fuk-jonan' => '城南区'];
+// 福岡都市圏の16市町（2026-12-15。locadb/region.py の METRO と同じ）。値は表示名、郡は住所の頭だけに付く
+const METRO_LABEL = ['itoshima' => '糸島市', 'nakagawa' => '那珂川市', 'kasuga' => '春日市', 'onojo' => '大野城市',
+                     'chikushino' => '筑紫野市', 'dazaifu' => '太宰府市', 'munakata' => '宗像市', 'fukutsu' => '福津市',
+                     'koga' => '古賀市', 'shingu' => '新宮町', 'hisayama' => '久山町', 'kasuya' => '粕屋町',
+                     'sasaguri' => '篠栗町', 'shime' => '志免町', 'sue' => '須恵町', 'umi' => '宇美町'];
+const AREA_LABEL = WARD_LABEL + METRO_LABEL;
+
+// エリアの正式な頭（福岡市の区は「福岡市中央区」、町は「糟屋郡宇美町」）
+function area_full_name(?string $code): string {
+    $code = $code ?? '';
+    if (isset(WARD_LABEL[$code])) return '福岡市' . WARD_LABEL[$code];
+    if (isset(METRO_LABEL[$code])) return (str_ends_with(METRO_LABEL[$code], '町') ? '糟屋郡' : '') . METRO_LABEL[$code];
+    return '';
+}
+
+// エリアの選択肢（福岡市の区／都市圏の市町の2段）
+function area_options(string $selected): string {
+    $h = '';
+    foreach (['福岡市' => WARD_LABEL, '福岡都市圏' => METRO_LABEL] as $g => $list) {
+        $h .= '<optgroup label="' . h($g) . '">';
+        foreach ($list as $k => $v) $h .= '<option value="' . h($k) . '"' . ($selected === $k ? ' selected' : '') . '>' . h($v) . '</option>';
+        $h .= '</optgroup>';
+    }
+    return $h;
+}
 
 // 道路使用許可の窓口の目安：地点の区から所轄の警察署の名前を出す（福岡県警。市内は7署。町丁目ごとの公式の管轄表は見つかっていないので、区ごとの目安）
 const POLICE_BY_AREA = ['fuk-higashi' => '東警察署', 'fuk-hakata' => '博多警察署', 'fuk-chuo' => '中央警察署', 'fuk-minami' => '南警察署',
-                        'fuk-jonan' => '城南警察署', 'fuk-sawara' => '早良警察署', 'fuk-nishi' => '西警察署'];
+                        'fuk-jonan' => '城南警察署', 'fuk-sawara' => '早良警察署', 'fuk-nishi' => '西警察署',
+                        // 都市圏（2026-12-15）：春日署＝春日・大野城・那珂川、筑紫野署＝筑紫野・太宰府、粕屋署＝古賀市と糟屋郡7町
+                        'kasuga' => '春日警察署', 'onojo' => '春日警察署', 'nakagawa' => '春日警察署',
+                        'chikushino' => '筑紫野警察署', 'dazaifu' => '筑紫野警察署', 'itoshima' => '糸島警察署',
+                        'munakata' => '宗像警察署', 'fukutsu' => '宗像警察署', 'koga' => '粕屋警察署',
+                        'umi' => '粕屋警察署', 'sasaguri' => '粕屋警察署', 'shime' => '粕屋警察署', 'sue' => '粕屋警察署',
+                        'shingu' => '粕屋警察署', 'hisayama' => '粕屋警察署', 'kasuya' => '粕屋警察署'];
 function police_hint(?string $areaCode): string {
     $name = POLICE_BY_AREA[$areaCode ?? ''] ?? '';
     if ($name === '') return '';
+    if (isset(METRO_LABEL[$areaCode])) return 'この地点（' . METRO_LABEL[$areaCode] . '）では、' . $name . 'が窓口になるのが目安です。';
     return 'この地点の区（' . (AREA_LABEL[$areaCode] ?? '') . '）では、' . $name . 'が窓口になるのが目安です。町によっては隣の署の管轄になります。'
          . '博多港の港湾内は博多臨港警察署、福岡空港の周辺は福岡空港警察署になる場合があります。';
 }
@@ -273,6 +310,7 @@ const RIVER_CITY_DAILY = ['唐の原川', '綿打川', '吉塚新川', '上牟�
                           '周船寺川', '水崎川', '下の谷川'];
 
 function ward_maint(?string $areaCode): string {
+    if (isset(METRO_LABEL[$areaCode ?? ''])) return METRO_LABEL[$areaCode] . (str_ends_with(METRO_LABEL[$areaCode], '町') ? '役場' : '役所') . 'の担当課';
     return WARD_MAINT[$areaCode ?? ''] ?? '区役所の維持管理課（博多区・中央区・西区は管理調整課）';
 }
 
@@ -283,6 +321,7 @@ function park_hint(?array $p, ?string $areaCode): string {
     if ($m === '福岡県') return "近くの公園：{$n}（県営公園）。業としての撮影は、福岡県が委ねた指定管理者への許可申請になります。";
     if ($m === '福岡市') return "近くの公園：{$n}（福岡市の公園）。業としての撮影は公園内行為許可が要り、窓口は" . ward_maint($areaCode)
                               . '（公園係）が目安です。指定管理者がいる公園は指定管理者が受け付けます。';
+    if (preg_match('/[市町]$/u', $m)) return "近くの公園：{$n}（{$m}の公園）。撮影は{$m}の公園の担当課に相談するのが目安です。";
     return "近くの公園：{$n}（管理者：{$m}）。";
 }
 
@@ -290,11 +329,13 @@ function river_hint(?array $r, ?string $areaCode): string {
     if (!$r || empty($r['name'])) return '';
     $n = $r['name']; $sec = (string)($r['section'] ?? '');
     if ($sec === '1' || $sec === '5') return "近くの川：{$n}（一級河川の直轄区間。管理者は国）。国土交通省の河川事務所に確認してください。";
-    if ($sec === '4' || $sec === '8') return "近くの川：{$n}（準用河川・普通河川など。管理者は福岡市）。窓口は" . ward_maint($areaCode) . 'が目安です。';
+    $metro = isset(METRO_LABEL[$areaCode ?? '']);
+    if ($sec === '4' || $sec === '8') return "近くの川：{$n}（準用河川・普通河川など。管理者は" . ($metro ? METRO_LABEL[$areaCode] : '福岡市') . '）。窓口は' . ward_maint($areaCode) . 'が目安です。';
     if ($sec !== '2' && $sec !== '3' && $sec !== '6') return '';
     $kind = $sec === '3' ? '二級河川' : '一級河川の指定区間';
     if (in_array($n, RIVER_CITY_DAILY, true))
         return "近くの川：{$n}（{$kind}。管理者は福岡県）。日常の管理は福岡市が行っているので、まず" . ward_maint($areaCode) . 'へ相談するのが目安です。';
+    if ($metro) return "近くの川：{$n}（{$kind}。管理者は福岡県）。窓口は福岡県の県土整備事務所（地域ごとに分かれる）が目安です。";
     $office = (($r['system_code'] ?? '') === '400010' || $n === '桜井川') ? '福岡県 福岡県土整備事務所 前原支所' : '福岡県 福岡県土整備事務所';
     $up = in_array($n, ['御笠川', '那珂川'], true) ? '（御笠川の金島橋・那珂川の番托井堰より上流は那珂県土整備事務所）' : '';
     return "近くの川：{$n}（{$kind}。管理者は福岡県）。窓口は{$office}{$up}が目安です。";
@@ -338,8 +379,8 @@ function indexing_allowed(array $meta): bool {
 }
 // 地点ページの説明文（検索結果・共有時の表示）。事実と、人が採用した説明文だけで作る。撮影の可否・評判は書かない
 function seo_description(array $s, array $facts = [], int $max = 140): string {
-    $area = AREA_LABEL[$s['area_code'] ?? ''] ?? '';
-    $parts = [trim('福岡市' . $area . 'の' . ($s['category_name'] ?? '場所'))];
+    $area = area_full_name($s['area_code'] ?? null) ?: '福岡市';
+    $parts = [trim($area . 'の' . ($s['category_name'] ?? '場所'))];
     if (!empty($s['address'])) $parts[] = (string)$s['address'];
     if (!empty($s['summary'])) $parts[] = trim(preg_replace('/\s+/u', ' ', (string)$s['summary']));
     foreach (array_slice($facts, 0, 2) as $f) $parts[] = ($f['item'] ?? '') . '：' . ($f['value'] ?? '');
@@ -463,7 +504,7 @@ function place_embed_url(array $s, string $areaCode = ''): string {
     $name = (string)($s['name'] ?? '');
     $useName = $name !== '' && strpos($name, '（無名）') !== 0
         && !preg_match('/(号線|線路|道路|通り)$/u', $name);
-    $q = $useName ? $name . ' 福岡市' . (AREA_LABEL[$areaCode ?: ($s['area_code'] ?? '')] ?? '')
+    $q = $useName ? $name . ' ' . (area_full_name($areaCode ?: ($s['area_code'] ?? null)) ?: '福岡市')
                   : $s['lat'] . ',' . $s['lon'];
     return 'https://www.google.com/maps/embed/v1/place?' . http_build_query([
         'key' => cfg('google_maps_embed_key'), 'q' => $q,
@@ -507,7 +548,10 @@ function score_parts_line(array $parts): string {
 function route_area_label(array $r, array $spots): string {
     $wards = [];
     foreach ($spots as $s) {
-        if (preg_match('/福岡市(東区|博多区|中央区|南区|西区|城南区|早良区)/u', (string)($s['address'] ?? ''), $m) && !in_array($m[1], $wards, true)) $wards[] = $m[1];
+        if (preg_match('/^(?:福岡市(東区|博多区|中央区|南区|西区|城南区|早良区)|(?:糟屋郡)?(' . implode('|', METRO_LABEL) . '))/u', (string)($s['address'] ?? ''), $m)) {
+            $w = ($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '');
+            if ($w !== '' && !in_array($w, $wards, true)) $wards[] = $w;
+        }
     }
     return $wards ? implode('・', $wards) : (AREA_LABEL[$r['area_code'] ?? ''] ?? '');
 }

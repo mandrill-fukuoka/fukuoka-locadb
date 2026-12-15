@@ -89,7 +89,10 @@ echo json_encode([
   'small' => river_hint(['name' => '一本松川', 'section' => '4'], 'fuk-sawara'),
   'port' => contact_hints('sea', $c, 'fuk-nishi'),
   'none' => contact_hints('park', [], 'fuk-chuo'), 'road' => contact_hints('road', $c, 'fuk-chuo'),
-  'wards' => array_keys(WARD_MAINT), 'labels' => array_keys(AREA_LABEL)], JSON_UNESCAPED_UNICODE);
+  'wards' => array_keys(WARD_MAINT), 'labels' => array_keys(WARD_LABEL),
+  'metro_park' => park_hint(['name' => '白糸の滝ふれあいの里', 'manager' => '糸島市'], 'itoshima'),
+  'metro_small' => river_hint(['name' => '小さな川', 'section' => '4'], 'umi'),
+  'metro_river' => river_hint(['name' => '雷山川', 'section' => '3', 'system_code' => '400009'], 'itoshima')], JSON_UNESCAPED_UNICODE);
 """
 
 
@@ -117,3 +120,6 @@ def test_hints_text():
     assert "玄界漁港" in o["port"] and "福岡市漁協" in o["port"]
     assert o["none"] == "" and o["road"] == ""
     assert sorted(o["wards"]) == sorted(o["labels"])
+    assert "糸島市の公園" in o["metro_park"] and "担当課" in o["metro_park"]
+    assert "管理者は宇美町" in o["metro_small"] and "宇美町役場の担当課" in o["metro_small"]
+    assert "県土整備事務所" in o["metro_river"] and "前原" not in o["metro_river"]

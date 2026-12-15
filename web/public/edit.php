@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$error) {
         if (!$id) {
             // 新規：近くに似た名前の地点があれば、まず知らせる（「それでも追加」で登録）
             $chk = sb_rpc('manual_check', ['p_lat' => $lat, 'p_lon' => $lon, 'p_name' => $f['name']]);
-            if (empty($chk['area_code'])) throw new RuntimeException('この位置は対象エリア（福岡市7区）の外です');
+            if (empty($chk['area_code'])) throw new RuntimeException('この位置は対象エリア（福岡市7区・福岡都市圏16市町）の外です');
             $similar = array_values(array_filter($chk['nearby'] ?? [], fn($n) => !empty($n['similar'])));
             if (!$similar || !empty($_POST['confirm_dup'])) {
                 $r = sb_rpc('create_manual_spot', [
@@ -219,7 +219,7 @@ page_header($s ? '地点を直す' : '地点を追加', $s ? '' : 'edit.php');
     fetch('edit.php?' + p, { credentials: 'same-origin' }).then(r => r.json()).then(d => {
       list.textContent = ''; others.clearLayers();
       if (d.error) { list.innerHTML = '<li class="error"></li>'; list.firstChild.textContent = d.error; return; }
-      if (!d.area_code) { const li = document.createElement('li'); li.className = 'error'; li.textContent = 'この位置は対象エリア（福岡市7区）の外です'; list.appendChild(li); }
+      if (!d.area_code) { const li = document.createElement('li'); li.className = 'error'; li.textContent = 'この位置は対象エリア（福岡市7区・福岡都市圏16市町）の外です'; list.appendChild(li); }
       if (!d.nearby.length && d.area_code) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = '近くに登録済みの地点はありません'; list.appendChild(li); }
       d.nearby.forEach(n => {
         const li = document.createElement('li'); if (n.similar) li.className = 'similar';

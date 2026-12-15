@@ -18,11 +18,12 @@ from pathlib import Path
 
 import requests
 
+from . import region
 from .db import connect, job
 
 API = "https://api.e-stat.go.jp/rest/3.0/app/json"
 TABLE_ID, SURVEY_YEAR = "8003006559", 2016
-BBOX = (130.20, 33.43, 130.52, 33.72)           # lon_min, lat_min, lon_max, lat_max（station_flow と同じ箱）
+BBOX = region.BBOX                               # 福岡市・都市圏（2026-12-15 拡張）。表は1次メッシュ M5030 なので、糸島市の東経130度より西の端は入らない
 MIN_MESHES = 800                                 # これ未満なら取得の失敗とみる
 
 

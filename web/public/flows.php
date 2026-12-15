@@ -51,7 +51,7 @@ page_header('おすすめの流れ', 'flows.php');
   <form method="get" class="row filters">
     <input type="hidden" name="f" value="<?= h($filter) ?>">
     <label>エリア<select name="area" onchange="this.form.submit()"><option value="">すべて</option>
-      <?php foreach (AREA_LABEL as $k => $v): ?><option value="<?= $k ?>" <?= $area === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>
+      <?= area_options($area) ?></select></label>
   </form>
   <?php if ($popular): ?>
     <h2>よく探される景観の流れ</h2>
