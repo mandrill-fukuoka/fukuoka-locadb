@@ -1,4 +1,4 @@
-"""PLATEAU（福岡市の3D都市モデル）の建築物の高さから、地点ごとに周りの建物の高さの目安を作る（DB変更291。AIなし・費用ゼロ）
+"""PLATEAU（福岡市・宗像市・古賀市の3D都市モデル）の建築物の高さから、地点ごとに周りの建物の高さの目安を作る（DB変更291。AIなし・費用ゼロ）
 
   python -m locadb.plateau_heights --dry-run [--files N] [--out DIR]   読み取りのみ（DBは地点の位置を読むだけ）
   python -m locadb.plateau_heights --apply                              spot_skyline に入れ、vibe_apply を流す
@@ -8,6 +8,8 @@
 - 建物ごとに、実測の高さ（measuredHeight）と、形状の頂点の平均（位置の目安）だけを読む。建物そのものは保存しない。
 - 地点ごと：半径100m内の高さの最大・平均、半径300m内の高さ45m以上の建物の数、地上1.6mから16方位に見た見上げ角の平均・最大。
 - 建物が極端に少ない（取得の失敗かも）ときは止まる。半径300m内に建物がない地点は行を作らない（＝値なしで、点数に使わない）。
+- 都市圏（2026-12-15）：PLATEAU があるのは宗像市（2020）・古賀市（2024）だけ。値を作るのは、データのある区・市（COVERED_AREAS）の地点だけ
+  （隣の市町の地点は、境界の向こうの建物が欠けて低く出るので作らない）。
 """
 import argparse
 import json
@@ -24,10 +26,16 @@ import requests
 from .db import connect, job
 
 CKAN = "https://www.geospatial.jp/ckan/api/3/action/package_show"
-DATASET = "plateau-40130-fukuoka-shi-2024"
+# データセットと、読めた建物がこれ未満なら取得の失敗とみる棟数
+DATASETS = {"plateau-40130-fukuoka-shi-2024": 300_000,    # 2024年版の福岡市は約52万棟
+            "plateau-40220-munakata-shi-2020": 5_000,
+            "plateau-40223-koga-shi-2024": 5_000}
+DATASET = "plateau-40130-fukuoka-shi-2024"                 # 互換（福岡市）
+SOURCE = "plateau(福岡市2024・宗像市2020・古賀市2024)"
+COVERED_AREAS = ("fuk-%", "munakata", "koga")            # 値を作る地点のエリア（like）
 UA = "fukuoka-locadb/2.0 (https://github.com/mandrill-fukuoka/fukuoka-locadb; location research)"
 INTERVAL_S = 1.1
-MIN_BUILDINGS = 300_000                    # 2024年版の福岡市は約52万棟（8ファイル抜き取りの10,966棟×383ファイルからの見積り）
+MIN_BUILDINGS = 300_000                    # 福岡市の分（DATASETS と同じ。互換のため残す）
 TALL_M = 45.0
 EYE_M = 1.6
 SECTORS = 16
@@ -123,9 +131,21 @@ def metrics(grid: Grid, lat: float, lon: float) -> dict | None:
     return r
 
 
-def fetch_buildings(max_files: int = 0, sleep=time.sleep, log=print) -> tuple[list[tuple], dict]:
+def fetch_all(max_files: int = 0, sleep=time.sleep, log=print) -> tuple[list[tuple], dict]:
+    """DATASETS をすべて読む。どれかが少なすぎたら止める"""
+    rows, info = [], {"datasets": {}}
+    for ds, minimum in DATASETS.items():
+        got, i = fetch_buildings(max_files, sleep, log, dataset=ds)
+        if len(got) < (minimum if not max_files else 100):
+            raise SystemExit(f"{ds} の建物（{len(got)} 棟）が少なすぎるので止めました（取得の失敗かも）")
+        info["datasets"][ds] = {"buildings": len(got), **i}
+        rows += got
+    return rows, info
+
+
+def fetch_buildings(max_files: int = 0, sleep=time.sleep, log=print, dataset: str = DATASET) -> tuple[list[tuple], dict]:
     s = requests.Session(); s.headers["User-Agent"] = UA
-    pkg = s.get(CKAN, params={"id": DATASET}, timeout=60).json()["result"]
+    pkg = s.get(CKAN, params={"id": dataset}, timeout=60).json()["result"]
     zips = [r for r in pkg["resources"] if (r.get("url") or "").lower().endswith(".zip") and "citygml" in (r.get("url") or "").lower()]
     if not zips:
         raise SystemExit("CityGML の zip が見つかりません")
@@ -163,22 +183,20 @@ def main(argv=None) -> int:
     ap.add_argument("--files", type=int, default=0, help="試し用：抜き取るファイル数（0＝全部）")
     ap.add_argument("--out", default="plateau-out")
     a = ap.parse_args(argv)
-    rows, info = fetch_buildings(a.files)
+    rows, info = fetch_all(a.files)
     stats = {"dry_run": a.dry_run, "buildings": len(rows), **info, "sample_only": bool(a.files)}
-    if len(rows) < (MIN_BUILDINGS if not a.files else 1000):
-        raise SystemExit(f"読めた建物（{len(rows)} 棟）が少なすぎるので止めました（取得の失敗かも）")
     arr = np.array(rows)
     x, y = to_xy(arr[:, 0], arr[:, 1])
     grid = Grid(x, y, arr[:, 2])
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     with connect() as conn, job(conn, "plateau_heights") as st:
         spots = conn.execute("select s.id, ST_Y(s.geom::geometry) lat, ST_X(s.geom::geometry) lon from spots s "
-                             "where s.data_status <> 'archived'").fetchall()
+                             "where s.data_status <> 'archived' and s.area_code like any(%s)", [list(COVERED_AREAS)]).fetchall()
         res = []
         for sp in spots:
             m = metrics(grid, sp["lat"], sp["lon"])
             if m:
-                res.append({"spot_id": sp["id"], **m, "source": DATASET})
+                res.append({"spot_id": sp["id"], **m, "source": SOURCE})
         stats.update(spots=len(spots), with_values=len(res))
         for k in ("tall_300", "horizon_mean_deg", "h_max_100"):
             v = np.array([r[k] for r in res if r[k] is not None])

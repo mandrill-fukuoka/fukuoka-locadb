@@ -86,3 +86,21 @@ def test_skyline_feeds_vibe(db):
     line = db.execute("select vibe_line(%s) v", [sid]).fetchone()["v"]
     assert "周り300mに高さ45m以上のビル12棟" in line
     assert "ビル" not in db.execute("select vibe_line(%s) v", [other]).fetchone()["v"]
+
+
+def test_fetch_all_reads_every_dataset_and_stops_when_one_is_short(monkeypatch):
+    import pytest
+    got = []
+
+    def fake(max_files, sleep, log, dataset):
+        got.append(dataset)
+        n = 0 if dataset.endswith("koga-shi-2024") else 400_000
+        return [(33.6, 130.4, 10.0)] * n, {"files": 1, "files_failed": 0}
+    monkeypatch.setattr(ph, "fetch_buildings", fake)
+    with pytest.raises(SystemExit):
+        ph.fetch_all()
+    assert got == list(ph.DATASETS)
+    monkeypatch.setattr(ph, "fetch_buildings", lambda m, s, l, dataset: ([(33.6, 130.4, 10.0)] * 400_000, {"files": 1}))
+    rows, info = ph.fetch_all()
+    assert len(rows) == 1_200_000 and set(info["datasets"]) == set(ph.DATASETS)
+    assert "munakata" in ph.COVERED_AREAS and "koga" in ph.COVERED_AREAS
