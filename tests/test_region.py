@@ -88,3 +88,9 @@ def test_code_prefix_unique_and_matches_sql():
     sql = (ROOT / "sql/api/30_manual.sql").read_text()
     for c, p in region.METRO_PREFIX.items():
         assert f'"{c}":"{p}"' in sql
+
+
+def test_unnamed_coastline_becomes_coast_line():
+    from locadb.categories import categories_of
+    assert "coast" in categories_of({"natural": "coastline"}, "w", False)
+    assert "coast" in categories_of({"natural": "coastline", "name": "博多湾"}, "w", False)

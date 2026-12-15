@@ -243,8 +243,8 @@ def categories_of(t: dict, osm_type: str, closed: bool) -> list[str]:
             out.append("public_space")
         if t.get("waterway") in ("river", "canal") and nm:
             out.append("river")
-        if t.get("natural") == "coastline" and nm:
-            out.append("coast")
+        if t.get("natural") == "coastline":
+            out.append("coast")                                       # 名前のない海岸線も（2026-12-15。都市圏の海岸線はほとんど名前がない）
         if t.get("railway") == "rail" and nm and t.get("service") is None:
             out.append("railway")
         if on_bridge and hw in ("motorway", "trunk") and nm and not ROAD_NUMBER.match(nm):
