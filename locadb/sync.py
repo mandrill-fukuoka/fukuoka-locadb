@@ -194,7 +194,7 @@ class Sync:
 
     # ---------------------------------------------------------------- 地点の更新
     def new_code(self, area_code):
-        p = "FUK-" + area_code.split("-")[1][:3].upper()
+        p = region.code_prefix(area_code)
         self.codes[p] += 1
         return f"{p}-S{self.codes[p]:04d}"
 

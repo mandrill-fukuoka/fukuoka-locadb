@@ -79,3 +79,12 @@ def test_web_area_labels_match_region():
     for name, cd, gun in region.METRO.values():
         assert o["gsi"][cd] == (gun or "") + name
     assert o["route"] == "糸島市・西区・新宮町"
+
+
+def test_code_prefix_unique_and_matches_sql():
+    pre = {c: region.code_prefix(c) for c in osm_source.AREAS}
+    assert pre["fuk-chuo"] == "FUK-CHU" and pre["fuk-jonan"] == "FUK-JON" and pre["itoshima"] == "MET-ITO"
+    assert len(set(pre.values())) == len(pre)                         # 重ならない（kasuga/kasuya、shime/shingu）
+    sql = (ROOT / "sql/api/30_manual.sql").read_text()
+    for c, p in region.METRO_PREFIX.items():
+        assert f'"{c}":"{p}"' in sql

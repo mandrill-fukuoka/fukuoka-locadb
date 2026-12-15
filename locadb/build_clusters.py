@@ -6,6 +6,7 @@
 """
 import argparse
 
+from . import region
 from .clustering import Spot, generate
 from .db import connect, job
 from .osm_source import AREAS
@@ -36,7 +37,7 @@ def run_all(run_id: int | None = None, top: int = 50) -> dict:
         n = 0
         for area in AREAS:
             anchors = [s for s, a in loaded if a == area]
-            prefix = "FUK-" + area.split("-")[1][:3].upper()
+            prefix = region.code_prefix(area)
             for mode in ("walk", "car"):
                 for c in generate(spots, mode=mode, top=top, anchors=anchors):
                     n += 1
