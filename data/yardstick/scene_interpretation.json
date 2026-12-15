@@ -40,6 +40,28 @@
   },
   "travel_mode": "walk"
  },
+ "二見ヶ浦の海辺から田園の道へ車で向かう": {
+  "area": "itoshima",
+  "kinds": {
+   "green": [
+    "farmland"
+   ]
+  },
+  "near": {
+   "lat": 33.647,
+   "lon": 130.181,
+   "m": 900,
+   "name": "二見ヶ浦"
+  },
+  "sequence": [
+   "sea",
+   "green"
+  ],
+  "tags": {
+   "sea_view": 1
+  },
+  "travel_mode": "car"
+ },
  "人気のない早朝の公園で、ジョギング中の男が何かを見つける": {
   "area": null,
   "kinds": {
@@ -131,6 +153,32 @@
    "tense": 1
   },
   "travel_mode": "car"
+ },
+ "前原の商店街から住宅地を抜けて田園へ": {
+  "area": "itoshima",
+  "kinds": {
+   "green": [
+    "farmland"
+   ],
+   "old_town": [
+    "shotengai"
+   ]
+  },
+  "near": {
+   "lat": 33.5582,
+   "lon": 130.203,
+   "m": 900,
+   "name": "前原"
+  },
+  "sequence": [
+   "old_town",
+   "residential",
+   "green"
+  ],
+  "tags": {
+   "lonely": 0.1
+  },
+  "travel_mode": "any"
  },
  "古い団地の階段を上り、ベランダから夕日の街を見下ろす": {
   "area": null,
@@ -273,6 +321,28 @@
   },
   "travel_mode": "walk"
  },
+ "太宰府天満宮の参道から古い町並みを抜けて神社へ": {
+  "area": "dazaifu",
+  "kinds": {
+   "historic": [
+    "shrine_temple"
+   ]
+  },
+  "near": {
+   "lat": 33.519,
+   "lon": 130.5296,
+   "m": 700,
+   "name": "太宰府天満宮"
+  },
+  "sequence": [
+   "historic",
+   "old_town"
+  ],
+  "tags": {
+   "lonely": 0.1
+  },
+  "travel_mode": "any"
+ },
  "実家のある住宅地から、小学校の前を通って神社へ向かう": {
   "area": null,
   "kinds": {
@@ -288,6 +358,28 @@
    "residential",
    "institution",
    "historic"
+  ],
+  "tags": {
+   "lonely": 0.1
+  },
+  "travel_mode": "any"
+ },
+ "宮地嶽の参道から海に向かってまっすぐ下る": {
+  "area": "fukutsu",
+  "kinds": {
+   "historic": [
+    "shrine_temple"
+   ]
+  },
+  "near": {
+   "lat": 33.7802,
+   "lon": 130.4867,
+   "m": 700,
+   "name": "宮地嶽"
+  },
+  "sequence": [
+   "historic",
+   "sea"
   ],
   "tags": {
    "lonely": 0.1
@@ -522,6 +614,24 @@
   },
   "travel_mode": "walk"
  },
+ "津屋崎の古い町並みを歩いて海辺に出る": {
+  "area": "fukutsu",
+  "kinds": [],
+  "near": {
+   "lat": 33.8029,
+   "lon": 130.4697,
+   "m": 900,
+   "name": "津屋崎"
+  },
+  "sequence": [
+   "old_town",
+   "sea"
+  ],
+  "tags": {
+   "sea_view": 1
+  },
+  "travel_mode": "walk"
+ },
  "深夜、中洲の飲み屋街から路地を抜けて川沿いに出る": {
   "area": "fuk-hakata",
   "kinds": {
@@ -655,6 +765,24 @@
    "greenery": 1
   },
   "travel_mode": "any"
+ },
+ "糸島の砂浜から漁港の堤防へ歩く": {
+  "area": "itoshima",
+  "kinds": {
+   "sea": [
+    "breakwater",
+    "fishing_port"
+   ]
+  },
+  "near": null,
+  "sequence": [
+   "beach",
+   "sea"
+  ],
+  "tags": {
+   "lonely": 0.1
+  },
+  "travel_mode": "walk"
  },
  "終電を逃した二人が、駅前から屋台の並ぶ通りへ流れていく": {
   "area": null,
