@@ -7,15 +7,23 @@ declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname in (
-              'area_at','manual_check','create_manual_spot','edit_spot','save_practicals')
+              'area_at','area_code_prefix','manual_check','create_manual_spot','edit_spot','save_practicals')
   loop execute format('drop function %s', f.sig); end loop;
 end $$;
 
--- 位置がどの区か（7区の外なら null）
+-- 位置がどの区・市町か（範囲の外なら null）。境界の数mの重なりは区（stage 1）を優先（locadb/osm_source と同じ）
 create function area_at(p_lat float8, p_lon float8) returns text language sql stable as $$
   select a.code from areas a
    where a.geom is not null and ST_Covers(a.geom, ST_SetSRID(ST_MakePoint(p_lon, p_lat), 4326)::geography)
-   order by a.code limit 1;
+   order by a.stage, a.code limit 1;
+$$;
+
+-- 地点のコードの頭（locadb/region.py の code_prefix と同じ表。2026-12-15 都市圏）
+create function area_code_prefix(p_area text) returns text language sql immutable as $$
+  select coalesce('MET-' || ('{"chikushino":"CKS","kasuga":"KSG","onojo":"ONJ","munakata":"MNK","dazaifu":"DZF","koga":"KOG",
+                              "fukutsu":"FKT","itoshima":"ITO","nakagawa":"NKG","umi":"UMI","sasaguri":"SSG","shime":"SHM",
+                              "sue":"SUE","shingu":"SNG","hisayama":"HSY","kasuya":"KSY"}'::jsonb ->> p_area),
+                  'FUK-' || upper(left(split_part(p_area, '-', 2), 3)));
 $$;
 
 -- 追加・修正の前の確認：区と、近く（150m以内）の地点。似た名前は similar=true（重複の防止）
@@ -61,10 +69,10 @@ begin
   v_extra := array(select distinct e from unnest(coalesce(p_extra, '{}')) e
                     where e <> p_category and exists (select 1 from spot_categories where code = e));
   v_area := area_at(p_lat, p_lon);
-  if v_area is null then raise exception 'この位置は対象エリア（福岡市7区）の外です'; end if;
+  if v_area is null then raise exception 'この位置は対象エリア（福岡市7区・福岡都市圏16市町）の外です'; end if;
 
   perform pg_advisory_xact_lock(hashtext('manual_spot_code'));
-  v_prefix := 'FUK-' || upper(left(split_part(v_area, '-', 2), 3)) || '-M';
+  v_prefix := area_code_prefix(v_area) || '-M';
   select coalesce(max(substr(code, length(v_prefix) + 1)::int), 0) + 1 into v_n
     from spots where code like v_prefix || '%' and substr(code, length(v_prefix) + 1) ~ '^\d+$';
   v_code := v_prefix || lpad(v_n::text, 4, '0');
@@ -122,7 +130,7 @@ begin
     v_m := ST_Distance(o.geom, ST_SetSRID(ST_MakePoint(p_lon, p_lat), 4326)::geography);
     if v_m >= 1 then
       v_area := area_at(p_lat, p_lon);
-      if v_area is null then raise exception 'この位置は対象エリア（福岡市7区）の外です'; end if;
+      if v_area is null then raise exception 'この位置は対象エリア（福岡市7区・福岡都市圏16市町）の外です'; end if;
       update spots set geom = ST_SetSRID(ST_MakePoint(p_lon, p_lat), 4326)::geography,
                        position_kind = 'manual',
                        address = nullif(p_address, ''),

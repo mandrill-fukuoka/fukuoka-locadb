@@ -27,6 +27,19 @@ BBOX = (129.97, 33.38, 130.66, 33.93)
 CLIP_BBOX = (129.95, 33.37, 130.68, 33.94)
 
 
+# 地点・流れのコードの頭（福岡市の区は今までどおり FUK-<区の頭3字>。市町は MET-<3字>。頭3字が重なる市町があるので表で持つ）
+#  SQL の area_code_prefix（sql/api/30_manual.sql）と同じ表
+METRO_PREFIX = {"chikushino": "CKS", "kasuga": "KSG", "onojo": "ONJ", "munakata": "MNK", "dazaifu": "DZF", "koga": "KOG",
+                "fukutsu": "FKT", "itoshima": "ITO", "nakagawa": "NKG", "umi": "UMI", "sasaguri": "SSG", "shime": "SHM",
+                "sue": "SUE", "shingu": "SNG", "hisayama": "HSY", "kasuya": "KSY"}
+
+
+def code_prefix(area_code: str) -> str:
+    if area_code in METRO_PREFIX:
+        return "MET-" + METRO_PREFIX[area_code]
+    return "FUK-" + area_code.split("-")[1][:3].upper()
+
+
 def stage_of(code: str) -> int:
     return 2 if code in METRO else 1
 
