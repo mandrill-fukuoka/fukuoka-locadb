@@ -159,7 +159,7 @@ page_header('地点の確認', 'spots.php');
   <form class="row filters" method="get">
     <input type="hidden" name="queue" value="<?= h($queue) ?>">
     <label>エリア<select name="area"><option value="">すべて</option>
-      <?php foreach (AREA_LABEL as $k => $v): ?><option value="<?= $k ?>" <?= $area === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>
+      <?= area_options($area) ?></select></label>
     <?php if ($queue === 'checks'): ?>
     <label>対象<select name="target"><option value="">すべて</option>
       <?php foreach ($TARGET_LABEL as $k => $v): ?><option value="<?= $k ?>" <?= $target === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>

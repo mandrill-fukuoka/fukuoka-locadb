@@ -14,9 +14,10 @@ import json
 import sys
 from pathlib import Path
 
+from . import region
 from .db import connect, job
 
-BBOX = (130.20, 33.43, 130.52, 33.72)          # lon_min, lat_min, lon_max, lat_max（福岡市7区を含む箱）
+BBOX = region.BBOX                              # lon_min, lat_min, lon_max, lat_max（福岡市・都市圏。2026-12-15 拡張）
 MIN_CONF = 0.5
 MIN_POINTS = 20000                              # これ未満なら取得の失敗とみる（2026-11 の試算では約5.8万件・信頼度0.5以上は約5.2万件）
 MIN_KEEP_RATIO = 0.5

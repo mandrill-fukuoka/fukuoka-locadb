@@ -15,9 +15,10 @@ import json
 import zipfile
 from pathlib import Path
 
+from . import region
 from .db import connect, job
 
-BBOX = (130.15, 33.43, 130.52, 33.75)           # lon_min, lat_min, lon_max, lat_max（福岡市7区と島を含む箱）
+BBOX = region.BBOX                               # 福岡市・都市圏（2026-12-15 拡張）
 BASE = "https://nlftp.mlit.go.jp/ksj/gml/data/"
 URLS = {"park": BASE + "P13/P13-11/P13-11_40_GML.zip",
         "river": BASE + "W05/W05-07/W05-07_40_GML.zip",

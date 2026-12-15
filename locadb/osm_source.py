@@ -30,11 +30,12 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 from .categories import CATEGORIES, WALKABLE, categories_of, display_name
-from . import containment, slopes, spatial
+from . import containment, region, slopes, spatial
 
 GEOFABRIK_URL = "https://download.geofabrik.de/asia/japan/kyushu-latest.osm.pbf"
 
-# 対象エリア（第1段階：福岡市7区）。osm_relation は区の行政界
+# 対象エリア。福岡市7区（stage 1）は osm_relation＝区の行政界。都市圏16市町（stage 2）は relation を使わず、
+# region.metro_geoms()（国土数値情報 N03）の境界を使う（2026-12-15）
 AREAS = {
     "fuk-chuo":    ("中央区", 4008554),
     "fuk-hakata":  ("博多区", 4008575),
@@ -43,9 +44,10 @@ AREAS = {
     "fuk-nishi":   ("西区",   4008548),
     "fuk-minami":  ("南区",   4008564),
     "fuk-jonan":   ("城南区", 4008545),
+    **{code: (name, None) for code, (name, _cd, _gun) in region.METRO.items()},
 }
-# 切り出す範囲（福岡市全域＋離島の小呂島・玄界島を含む）
-CLIP_BBOX = (129.95, 33.40, 130.56, 33.92)
+# 切り出す範囲（福岡市全域＋離島の小呂島・玄界島、都市圏16市町）
+CLIP_BBOX = region.CLIP_BBOX
 
 # 距離計算用の平面座標（福岡市付近で十分な精度。値を変えると格子の位置が変わるので固定）
 LAT0, LON0 = 33.6, 130.4
@@ -120,7 +122,7 @@ def download(dest: Path, url: str = GEOFABRIK_URL, log=print) -> dict:
 
 
 def clip(src: Path, dest: Path) -> None:
-    """福岡市の範囲だけを切り出す（osmium-tool）"""
+    """対象の範囲（福岡市・都市圏）だけを切り出す（osmium-tool）"""
     b = ",".join(str(v) for v in CLIP_BBOX)
     subprocess.run(["osmium", "extract", "-b", b, "--strategy", "complete_ways", "-O", "-o", str(dest), str(src)],
                    check=True)
@@ -413,14 +415,16 @@ def rail_form(t: dict) -> str:
 
 def read(pbf: Path, watch: set[str] | None = None, detect_slopes: bool = True) -> Snapshot:
     """watch: DBにある要素のキー。ファイルに存在したかどうか（削除か、条件から外れただけか）を記録する"""
-    ward_ids = {rel for _, rel in AREAS.values()}
+    ward_ids = {rel for _, rel in AREAS.values() if rel}
     r = _Reader(ward_ids, watch or set())
     r.apply_file(str(pbf), locations=True, idx="flex_mem")
 
-    missing = [code for code, (_, rel) in AREAS.items() if rel not in r.wards]
+    missing = [code for code, (_, rel) in AREAS.items() if rel and rel not in r.wards]
     if missing:
         raise RuntimeError(f"区の境界がファイルに見つかりません: {missing}（切り出し範囲・ファイルを確認）")
-    ward_ll = {code: r.wards[rel] for code, (_, rel) in AREAS.items()}
+    metro = region.metro_geoms()
+    # 区を先に並べる（境界の数mの重なりは区を優先）
+    ward_ll = {code: (r.wards[rel] if rel else metro[code]) for code, (_, rel) in AREAS.items()}
     ward_prep = {code: prep(g) for code, g in ward_ll.items()}
     city_m = geom_to_m(unary_union(list(ward_ll.values())))
 

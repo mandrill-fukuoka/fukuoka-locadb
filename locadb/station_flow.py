@@ -16,9 +16,10 @@ import sys
 import zipfile
 from pathlib import Path
 
+from . import region
 from .db import connect, job
 
-BBOX = (130.20, 33.43, 130.52, 33.72)           # lon_min, lat_min, lon_max, lat_max（福岡市7区を含む箱）
+BBOX = region.BBOX                               # lon_min, lat_min, lon_max, lat_max（福岡市・都市圏。2026-12-15 拡張）
 URLS = ["https://nlftp.mlit.go.jp/ksj/gml/data/S12/S12-24/S12-24_GML.zip",
         "https://nlftp.mlit.go.jp/ksj/gml/data/S12/S12-23/S12-23_GML.zip"]      # 新しい版が出たらここに足す（上から順に試す）
 MIN_STATIONS = 60                                # これ未満なら取得の失敗とみる（2022年度版で福岡市の範囲に101駅）

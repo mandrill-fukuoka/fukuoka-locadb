@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from .categories import CATEGORIES, LANDSCAPE_GROUPS, PRIORITY, RULES_VERSION
+from . import region
 from .osm_source import AREAS, Snapshot, norm_name, to_m
 
 MOVE_M = 10              # これ以上動いたら「位置の変化」
@@ -159,11 +160,11 @@ class Sync:
                                 shape=excluded.shape, spacing_m=excluded.spacing_m, priority=excluded.priority""",
                            (code, name, grp, shape, spacing, PRIORITY[code]))
         for code, a in self.snap.areas.items():
-            self.c.execute("""insert into areas (code, name, osm_relation, geom)
-                              values (%s,%s,%s, ST_Multi(ST_GeomFromText(%s,4326))::geography)
-                              on conflict (code) do update set name=excluded.name, osm_relation=excluded.osm_relation,
-                                geom=excluded.geom, updated_at=now()""",
-                           (code, a["name"], AREAS[code][1], a["wkt"]))
+            self.c.execute("""insert into areas (code, name, stage, osm_relation, geom)
+                              values (%s,%s,%s,%s, ST_Multi(ST_GeomFromText(%s,4326))::geography)
+                              on conflict (code) do update set name=excluded.name, stage=excluded.stage,
+                                osm_relation=excluded.osm_relation, geom=excluded.geom, updated_at=now()""",
+                           (code, a["name"], region.stage_of(code), AREAS[code][1], a["wkt"]))
 
     # ---------------------------------------------------------------- 異常の検知
     def anomalies(self):

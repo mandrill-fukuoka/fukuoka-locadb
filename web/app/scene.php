@@ -99,6 +99,14 @@ function scene_place_names(): array {
         '姪浜' => [$nishi, null], '今宿' => [$nishi, null], '元岡' => [$nishi, null],
         '高宮' => [$minami, null], '井尻' => [$minami, null], '大橋' => [$minami, null], '柳橋' => [$chuo, null],
         '七隈' => [$jonan, null], '別府' => [$jonan, null], '鳥飼' => [$jonan, null], '城南' => [$jonan, null],
+        // 福岡都市圏の市町と、市町が確かな地名（2026-12-15）。景観の字を含む名前（那珂川市・二見ヶ浦など）は名前ごと伏せる
+        '糸島' => ['itoshima', null], '前原' => ['itoshima', null], '志摩' => ['itoshima', null], '二丈' => ['itoshima', null],
+        '二見ヶ浦' => ['itoshima', 'sea'], '二見が浦' => ['itoshima', 'sea'], '芥屋' => ['itoshima', null], '芥屋の大門' => ['itoshima', 'sea'],
+        '那珂川市' => ['nakagawa', null], '春日市' => ['kasuga', null], '大野城' => ['onojo', null], '筑紫野' => ['chikushino', null],
+        '二日市' => ['chikushino', null], '太宰府' => ['dazaifu', null], '宗像' => ['munakata', null], '鐘崎' => ['munakata', null],
+        '福津' => ['fukutsu', null], '津屋崎' => ['fukutsu', null], '宮地嶽' => ['fukutsu', null], '古賀市' => ['koga', null],
+        '新宮町' => ['shingu', null], '久山' => ['hisayama', null], '粕屋町' => ['kasuya', null], '篠栗' => ['sasaguri', null],
+        '志免' => ['shime', null], '須恵' => ['sue', null], '宇美' => ['umi', null],
     ];
 }
 
@@ -213,7 +221,8 @@ function interpret_by_keywords(string $scene): array {
     if ($near) {
         $notes .= '（地名から起点を' . $near['name'] . 'の周辺（約' . $near['m'] . 'm）に絞りました）';
     } elseif ($area) {
-        $label = ['fuk-chuo' => '中央区', 'fuk-hakata' => '博多区', 'fuk-higashi' => '東区', 'fuk-sawara' => '早良区', 'fuk-nishi' => '西区', 'fuk-minami' => '南区', 'fuk-jonan' => '城南区'][$area] ?? '';
+        $label = defined('AREA_LABEL') ? (AREA_LABEL[$area] ?? '')
+               : (['fuk-chuo' => '中央区', 'fuk-hakata' => '博多区', 'fuk-higashi' => '東区', 'fuk-sawara' => '早良区', 'fuk-nishi' => '西区', 'fuk-minami' => '南区', 'fuk-jonan' => '城南区'][$area] ?? '');
         $notes .= '（地名から起点を' . $label . 'に絞りました）';
     }
     if ($kindHint['labels']) $notes .= '（語から種類を絞りました：' . implode('・', $kindHint['labels']) . '）';

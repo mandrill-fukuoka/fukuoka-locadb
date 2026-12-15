@@ -8,11 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
+from . import region
 from .db import connect, job
 
 URL = "https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress"
 MUNI = {"40131": "福岡市東区", "40132": "福岡市博多区", "40133": "福岡市中央区", "40134": "福岡市南区",
-        "40135": "福岡市西区", "40136": "福岡市城南区", "40137": "福岡市早良区"}
+        "40135": "福岡市西区", "40136": "福岡市城南区", "40137": "福岡市早良区", **region.MUNI_NAMES}   # 都市圏16市町（2026-12-15）
 
 
 def lookup(lon: float, lat: float, session=requests) -> str | None:

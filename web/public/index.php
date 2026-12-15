@@ -137,11 +137,11 @@ $others = $q !== '' || $cat !== '' || $tagList || $terr !== '' || $spOpen !== ''
 $seoMeta = ['index' => false];
 if (!$searched && !$near) {
     $seoMeta = ['index' => true, 'canonical' => 'index.php',
-        'description' => '福岡市周辺の撮影ロケーション候補を、景観・雰囲気・条件から探せるデータベース（β版）。地図と一覧で、場所の特徴・出典を確かめられます。'];
+        'description' => '福岡市と福岡都市圏の撮影ロケーション候補を、景観・雰囲気・条件から探せるデータベース（β版）。地図と一覧で、場所の特徴・出典を確かめられます。'];
 } elseif ($onlyGrpOrArea && !$others && $rows && !$error) {
     $what = $grp !== '' ? ($groupNames[$grp] ?? $grp) : (AREA_LABEL[$area] ?? $area);
     $seoMeta = ['index' => true, 'canonical' => 'index.php?' . ($grp !== '' ? 'grp=' . rawurlencode($grp) : 'area=' . rawurlencode($area)),
-        'description' => '福岡市の' . $what . 'の撮影ロケーション候補 全' . number_format($total) . '件を、地図と一覧で。出典つきで、位置・周辺の特徴を確かめられます（β版）。'];
+        'description' => ($grp !== '' ? '福岡市・福岡都市圏の' . $what . 'の' : (area_full_name($area) ?: '福岡') . 'の') . '撮影ロケーション候補 全' . number_format($total) . '件を、地図と一覧で。出典つきで、位置・周辺の特徴を確かめられます（β版）。'];
 }
 $seoTitle = !empty($seoMeta['index']) && ($grp !== '' || $area !== '')
     ? ($grp !== '' ? ($groupNames[$grp] ?? $grp) : (AREA_LABEL[$area] ?? $area)) . 'の撮影ロケーション候補（福岡）' : '場所を探す';
@@ -152,7 +152,7 @@ page_header($seoTitle, 'index.php', $seoMeta);
   <label>名前・住所<input name="q" value="<?= h($q) ?>" placeholder="例：中洲、長浜、春吉三丁目、商店街、〇〇小学校"></label>
   <div class="row">
     <label>エリア<select name="area"><option value="">すべて</option>
-      <?php foreach (AREA_LABEL as $k => $v): ?><option value="<?= $k ?>" <?= $area === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>
+      <?= area_options($area) ?></select></label>
     <label>景観<select name="grp"><option value="">すべて</option>
       <?php foreach ($groupNames as $k => $v): ?><option value="<?= h($k) ?>" <?= $grp === $k ? 'selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></label>
     <label>種別<select name="cat"><option value="">すべて</option>
@@ -205,7 +205,8 @@ page_header($seoTitle, 'index.php', $seoMeta);
     <p><?php foreach ($groupNames as $k => $v): if ($k === 'water') continue; ?><a class="chip" href="?grp=<?= h($k) ?>"><?= dot($k) ?><?= h($v) ?></a><?php endforeach; ?>
       <a class="chip" href="?terrain=high">高台（周りより<?= HIGH_GROUND_M ?>m以上高い）</a></p>
     <h2>エリアから探す</h2>
-    <p><?php foreach (AREA_LABEL as $k => $v): ?><a class="chip" href="?area=<?= h($k) ?>"><?= h($v) ?></a><?php endforeach; ?></p>
+    <p><?php foreach (WARD_LABEL as $k => $v): ?><a class="chip" href="?area=<?= h($k) ?>"><?= h($v) ?></a><?php endforeach; ?></p>
+    <p><?php foreach (METRO_LABEL as $k => $v): ?><a class="chip" href="?area=<?= h($k) ?>"><?= h($v) ?></a><?php endforeach; ?></p>
     <p class="small muted">シーンの流れ（例：繁華街から路地を抜けて川へ）から撮影ルートを組み立てるときは、<a href="flow.php">流れで探す</a>を使ってください。</p>
   </section>
 <?php endif; ?>

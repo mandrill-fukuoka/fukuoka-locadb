@@ -21,11 +21,12 @@ from urllib.parse import quote
 
 import requests
 
+from . import region
 from .db import connect, job
 
 UA = "fukuoka-locadb/2.0 (https://github.com/mandrillfuk-dev/fukuoka-locadb; location research)"
 INTERVAL_S = 1.1
-BBOX = (33.43, 33.72, 130.20, 130.52)          # 福岡市のおおよその範囲（南・北・西・東）。正確な範囲は areas の境界で絞る
+BBOX = (region.BBOX[1], region.BBOX[3], region.BBOX[0], region.BBOX[2])   # 南・北・西・東（福岡市・都市圏）。正確な範囲は areas の境界で絞る
 WIKI = "https://ja.wikipedia.org/w/api.php"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 NEAR_SPOT_M = 150

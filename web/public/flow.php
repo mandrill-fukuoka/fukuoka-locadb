@@ -143,7 +143,7 @@ page_header('流れで探す', 'flow.php');
   <div class="row">
     <label>エリア（起点）
       <select name="area"><option value="">すべて</option>
-        <?php foreach (AREA_LABEL as $k => $v): ?><option value="<?= $k ?>" <?= $area === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?>
+        <?= area_options($area) ?>
       </select>
     </label>
     <label>移動
