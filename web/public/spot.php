@@ -207,6 +207,11 @@ page_header(sn($s) . '（' . ($s['category_name'] ?? '') . '・' . (AREA_LABEL[$
       <?php endif; ?>
 
       <?= summary_html($s, 'p', 'summary') ?>
+      <?php $auto = trim((string)($s['summary'] ?? '')) === '' ? auto_summary($s, $facts) : ''; ?>
+      <?php if ($auto !== ''): ?>
+        <p class="summary"><?= h($auto) ?></p>
+        <p class="small muted"><span class="chip dim">自動生成</span> 地図・地形のデータと出典のある事実から、決まった型で組んだ文です。現地の様子は確かめてください。</p>
+      <?php endif; ?>
       <?php // 自動チェックの未対応の指摘（ログイン時だけ。DB変更170）
         $openChecks = [];
         if (current_user()) {

@@ -35,6 +35,49 @@ function summary_html(array $s, string $tag, string $class): string {
     if ($text === '') return '';
     return '<' . $tag . ' class="' . h($class) . '">' . h($text) . '</' . $tag . '>';
 }
+// 型で組んだ説明文（作業方針 追補2）：人が採用した説明文がない地点で、計算値と承認済みの事実だけから決まった型の文を作る。
+//  DBには保存しない（spots.summary は人が書いた・採用した文だけ）。住所・標高の数字は繰り返さず、材料がない項目は書かない。
+//  使う言い回しは固定。自動チェック（locadb/verify.py）の書いてはいけない話題・根拠のない様子の語は使わない（tests/test_auto_summary.py）
+function auto_summary(array $s, array $facts = []): string {
+    $out = [];
+    $sp = (($s['spatial']['status'] ?? '') === 'ok') ? $s['spatial'] : [];
+    // 見えるもの：開放感・建物・道幅・水辺
+    $view = [];
+    $open = ['開けている' => '周りは開けています', '囲まれている' => '周りは建物などに囲まれています'][$sp['open'] ?? ''] ?? '';
+    if ($open !== '') $view[] = $open;
+    $built = ['少ない' => '周りの建物は少なめです', '多い' => '周りは建物が多い一帯です'][$sp['built'] ?? ''] ?? '';
+    if ($built !== '') $view[] = $built;
+    if (($s['slope_kind'] ?? '') === '' && in_array($sp['road'] ?? '', ['狭い道', '広い道'], true)) $view[] = 'そばの道は' . ($sp['road'] === '狭い道' ? '狭い道' : '広い道') . 'です';
+    $water = WATER_KIND_LABEL[$sp['water_kind'] ?? ''] ?? '';
+    if ($water !== '' && ($sp['water'] ?? '') === 'すぐそば') $view[] = $water . 'がすぐそばにあります';
+    elseif ($water !== '' && ($sp['water'] ?? '') === '近い') $view[] = $water . 'の近くです';
+    // 坂の向き
+    if (!empty($s['slope_kind']) && isset($s['slope_bearing'])) {
+        $view[] = bearing_label((int)$s['slope_bearing']) . 'の方角へ上る' . ($s['slope_kind'] === 'steps' ? '階段' : '坂道') . 'です';
+    }
+    foreach ($view as $v) $out[] = $v . '。';
+    // 音
+    $noise = array_values(array_filter((array)($s['logistics']['noise'] ?? [])));
+    if ($noise) $out[] = '同録では音の確認が必要です（' . implode('、', $noise) . '）。';
+    // 搬入：300m以内の駐車場・トイレ
+    $near = [];
+    foreach (['parking_m' => '駐車場', 'toilet_m' => 'トイレ'] as $k => $label) {
+        if (isset($s['logistics'][$k]) && (int)$s['logistics'][$k] <= 300) $near[] = $label;
+    }
+    if ($near) $out[] = '直線で300m以内に' . implode('と', $near) . 'があります。';
+    // 事実：承認済みの事実カードから
+    $by = [];
+    foreach ($facts as $f) {
+        $item = (string)($f['item'] ?? ''); $value = trim((string)($f['value'] ?? ''));
+        if ($value !== '' && !isset($by[$item]) && mb_strlen($value) <= 60) $by[$item] = rtrim($value, '。');
+    }
+    foreach (['創設・開設年', '管理者・所有者', '規模'] as $item) {
+        if (isset($by[$item])) $out[] = $item . 'は' . $by[$item] . 'です。';
+    }
+    if (!$out) return '';                              // 材料がなければ出さない（種別だけの文は作らない）
+    $kind = trim((string)($s['category_name'] ?? ''));
+    return ($kind !== '' ? '種類は「' . $kind . '」です。' : '') . implode('', $out);
+}
 const AI_SOURCE_LABEL = ['laya' => 'LAYA', 'claude' => 'Claude'];
 // 事実カード（DB変更180、タスクH）：項目は固定。承認した事実だけを出す
 const FACT_ITEMS = ['管理者・所有者', '創設・開設年', '規模', '現況', '指定・登録', '人口'];
