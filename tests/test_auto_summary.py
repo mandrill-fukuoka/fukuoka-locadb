@@ -65,3 +65,20 @@ def test_templates_never_use_words_the_checker_rejects():
     for text in run(cases):
         for rule in (verify.UNSUPPORTED, verify.FORBIDDEN, verify.NEEDS_SOURCE):
             assert not rule.search(text), text
+
+
+def test_facts_keep_multibyte_endings_and_qualifiers():
+    f = lambda *rows: [{"category_name": "公園"}, list(rows)]
+    out = run([f({"item": "管理者・所有者", "value": "福岡市"}),                     # 末尾の「市」が壊れない
+               f({"item": "管理者・所有者", "value": "福岡市。"}),
+               f({"item": "規模", "value": "100.4m", "note": "標高"}),                # 注記のある事実は文にしない
+               f({"item": "規模", "value": "27.39ヘクタール"}, {"item": "規模", "value": "17.0ヘクタール"})])
+    assert out[0] == out[1] == "種類は「公園」です。管理者・所有者は福岡市です。"
+    assert out[2:] == ["", ""]
+
+
+def test_three_hundred_metres_is_not_overstated():
+    # logistics_view は10m単位に丸めるので、300 は実際には 304m のことがある
+    out = run([[{"category_name": "公園", "logistics": {"toilet_m": 300}}, []],
+               [{"category_name": "公園", "logistics": {"toilet_m": 290}}, []]])
+    assert out == ["", "種類は「公園」です。直線で300m以内にトイレがあります。"]

@@ -62,17 +62,20 @@ function auto_summary(array $s, array $facts = []): string {
     // 搬入：300m以内の駐車場・トイレ
     $near = [];
     foreach (['parking_m' => '駐車場', 'toilet_m' => 'トイレ'] as $k => $label) {
-        if (isset($s['logistics'][$k]) && (int)$s['logistics'][$k] <= 300) $near[] = $label;
+        if (isset($s['logistics'][$k]) && (int)$s['logistics'][$k] < 300) $near[] = $label;
     }
     if ($near) $out[] = '直線で300m以内に' . implode('と', $near) . 'があります。';
-    // 事実：承認済みの事実カードから
-    $by = [];
+    // 事実：承認済みの事実カードから。注記のある事実は文にすると限定が落ちる（規模＝標高、設置団体など）ので使わず、
+    //  同じ項目に値の違う事実があるときも出さない（どちらも事実の欄にはそのまま出る）
+    $by = []; $skip = [];
     foreach ($facts as $f) {
-        $item = (string)($f['item'] ?? ''); $value = trim((string)($f['value'] ?? ''));
-        if ($value !== '' && !isset($by[$item]) && mb_strlen($value) <= 60) $by[$item] = rtrim($value, '。');
+        $item = (string)($f['item'] ?? ''); $value = preg_replace('/。+$/u', '', trim((string)($f['value'] ?? '')));
+        if (isset($by[$item]) && $by[$item] !== $value) $skip[$item] = true;
+        if (trim((string)($f['note'] ?? '')) !== '') $skip[$item] = true;
+        if ($value !== '' && mb_strlen($value) <= 60) $by[$item] = $value;
     }
     foreach (['創設・開設年', '管理者・所有者', '規模'] as $item) {
-        if (isset($by[$item])) $out[] = $item . 'は' . $by[$item] . 'です。';
+        if (isset($by[$item]) && !isset($skip[$item])) $out[] = $item . 'は' . $by[$item] . 'です。';
     }
     if (!$out) return '';                              // 材料がなければ出さない（種別だけの文は作らない）
     $kind = trim((string)($s['category_name'] ?? ''));
@@ -427,7 +430,7 @@ function seo_description(array $s, array $facts = [], int $max = 140): string {
     if (!empty($s['address'])) $parts[] = (string)$s['address'];
     if (!empty($s['summary'])) $parts[] = trim(preg_replace('/\s+/u', ' ', (string)$s['summary']));
     foreach (array_slice($facts, 0, 2) as $f) $parts[] = ($f['item'] ?? '') . '：' . ($f['value'] ?? '');
-    $text = implode('。', array_map(fn($x) => rtrim($x, '。'), array_filter($parts))) . '。';
+    $text = implode('。', array_map(fn($x) => preg_replace('/。+$/u', '', $x), array_filter($parts))) . '。';
     return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1) . '…' : $text;
 }
 
