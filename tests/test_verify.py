@@ -301,3 +301,22 @@ def test_intersection_in_station_is_not_trunk_road():
         assert checks(check_category(S(name=name, category="station", origin="manual"))) == [], name
     assert checks(check_category(S(name="国体道路の交差点", category="slope_street", shape="line"))) == ["trunk_road"]
     assert checks(check_category(S(name="県道54号", category="station"))) == ["trunk_road"]
+
+
+def test_dismissed_address_missing_is_carried_over_to_the_sea_check(db, tmp_path):
+    """海辺の住所なしを別のチェックに分けても、人が「問題なし」とした指摘は open で出し直さない"""
+    _world_with_findings(db, tmp_path)
+    verify.main(["--apply", "--out", str(tmp_path / "o1")])
+    sid = db.execute("select id from spots where category <> 'breakwater' order by id limit 1").fetchone()["id"]
+    db.execute("delete from spot_checks where spot_id=%s and check_code like 'address_missing%%'", (sid,))
+    db.execute("update spots set category='breakwater', address=null, terrain_status='ok' where id=%s", (sid,))
+    detail = db.execute("select a.name || '・' || c.name d from spots s join areas a on a.code=s.area_code "
+                        "join spot_categories c on c.code=s.category where s.id=%s", (sid,)).fetchone()["d"]
+    db.execute("insert into spot_checks (spot_id, check_code, target, severity, label, detail, fkey, status) values "
+               "(%s,'address_missing','address','warn','住所が空（陸上の地点）',%s,%s,'dismissed')",
+               (sid, detail, f"address_missing||{detail}"))
+    db.commit()
+    verify.main(["--apply", "--out", str(tmp_path / "o2")])
+    rows = db.execute("select check_code, severity, status from spot_checks where spot_id=%s and check_code like 'address_missing%%'",
+                      (sid,)).fetchall()
+    assert [(r["check_code"], r["severity"], r["status"]) for r in rows] == [("address_missing_sea", "info", "dismissed")]

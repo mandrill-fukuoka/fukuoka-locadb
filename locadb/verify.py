@@ -593,6 +593,15 @@ def store(conn, found: list[Finding], ran: set[str], job_id: int, regeo_checked:
     rows = [(x.spot_id, x.check, x.target, x.severity, CHECKS[x.check][2], x.detail, x.note_id, fkey(x), job_id)
             for x in found]
     with conn.cursor() as cur:
+        # 海辺の住所なしは別のチェックに分けた（address_missing_sea）。人が「問題なし」とした行は、開き直さず引き継ぐ
+        for x in found:
+            if x.check == "address_missing_sea":
+                old = Finding(x.spot_id, "address_missing", x.detail, x.note_id)
+                cur.execute("""update spot_checks c set check_code = %(code)s, severity = %(sev)s, label = %(label)s, fkey = %(new)s
+                                where c.spot_id = %(spot)s and c.fkey = %(old)s and c.status = 'dismissed'
+                                  and not exists (select 1 from spot_checks d where d.spot_id = c.spot_id and d.fkey = %(new)s)""",
+                            {"code": x.check, "sev": x.severity, "label": CHECKS[x.check][2], "spot": x.spot_id,
+                             "old": fkey(old), "new": fkey(x)})
         cur.executemany(UPSERT_SQL, rows)
         cur.execute("""update spot_checks set status = 'resolved', closed_by = 'verify', closed_at = now()
                         where status = 'open' and check_code = any(%s) and last_job is distinct from %s""",
