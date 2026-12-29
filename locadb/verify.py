@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from . import region
+from .categories import CATEGORIES
 
 WARN, INFO = "warn", "info"          # warn：誤りの疑いが強い / info：人が見て判断する
 
@@ -41,6 +42,7 @@ CHECKS = {
     "name_facility":     ("category", INFO, "名前が別の用途の施設に見える（クリニック・営業所・乗馬クラブなど）"),
     "trunk_road":        ("category", WARN, "幹線道路（国道・県道など）が坂道・駅の種別"),
     "address_missing":   ("address", WARN, "住所が空（陸上の地点）"),
+    "address_missing_sea": ("address", INFO, "住所が空（海辺・島の地点）"),
     "address_ward":      ("address", WARN, "住所の区と地点の区が違う"),
     "address_ward_edge": ("address", INFO, "区の境の橋・川などで、住所の区と地点の区が違う"),
     "area_outside":      ("address", WARN, "地点が自分の区の境界の外にある"),
@@ -118,9 +120,9 @@ def cats(s) -> set[str]:
 NAME_RULES = [
     (re.compile(r"(神社|神宮|八幡宮|天満宮|大社|稲荷社?|寺|(?<![病医学容骨療養議究])院)$"), {"shrine_temple", "heritage"}, "寺社"),
     (re.compile(r"駅$"), {"station"}, "駅"),
-    (re.compile(r"(公園|緑地|庭園)$"), {"park", "heritage", "hill"}, "公園"),
+    (re.compile(r"(公園|緑地|庭園)$"), {"park", "heritage", "hill", "castle", "beach"}, "公園"),     # 名島城址公園・海浜公園
     (re.compile(r"(?<!桟)橋$"), {"bridge_overpass", "heritage"}, "橋"),
-    (re.compile(r"(小学校|中学校|高等学校|高校|大学|学園)$"), {"school"}, "学校"),
+    (re.compile(r"(小学校|中学校|高等学校|高校|大学|学園)$"), {"school", "ruins", "vacant"}, "学校"),  # 廃校・閉校した学校
     (re.compile(r"(病院|医院|クリニック)$"), {"hospital"}, "病院"),
     (re.compile(r"(池|湖|ため池|堀)$"), {"pond", "park"}, "池"),
     (re.compile(r"漁港$"), {"fishing_port"}, "漁港"),
@@ -129,6 +131,12 @@ NAME_RULES = [
 WORSHIP_NOT_TEMPLE = re.compile(r"教会|チャーチ|モスク|ジャーミイ|聖堂|Church|church")
 ENGLISH_ONLY = re.compile(r"^[A-Za-z0-9 .,'&()/\-]+$")
 SEASIDE = {"beach", "coast", "fishing_port", "port"}
+# 海辺・沖合の種別：国土地理院の逆ジオコーダーで住所が返らないことが多いので、住所が空でも「参考」にする
+SEA_NO_ADDRESS = SEASIDE | {"island", "breakwater", "lighthouse", "harbour_structure"}
+# 店・飲食店の種別：店名は「うどん大学」「筑前堀」や英語が普通なので、名前の末尾と英語の名前は調べない
+SHOP_CATEGORIES = {code for code, (_label, group, _shape, _gap) in CATEGORIES.items() if group == "shop"}
+# 交差点は撮影の場所として「駅前・交通結節点」に入れている（道路名が入っていても幹線道路の指摘にしない）
+INTERSECTION_NAME = re.compile(r"交差点(?:（[^（）]*）)?$")
 # 名前が景観の種別と別の用途に見える（2026-10-21 提案1）。施設の種別に入っていれば問題なし
 FACILITY_NAME = re.compile(r"クリニック|歯科|医院|薬局|保育|幼稚園|乗馬|スクール|フィットネス|美容|消防|警察|交番|"
                            r"バス(?:営業所|車庫|センター|ターミナル)|営業所$")
@@ -140,18 +148,21 @@ TRUNK_NAME = re.compile(r"^(?:福岡県道|県道|国道|主要地方道)\s*\d+|
 
 def check_category(s) -> list[Finding]:
     out, nm, c = [], s["name"] or "", cats(s)
-    if not nm.startswith(UNNAMED) and s["shape"] == "point" and s["origin"] == "osm":
+    shop = s["category"] in SHOP_CATEGORIES
+    water_tower = nm.endswith("配水池") and "industrial_structure" in c          # 「池」で終わるが給水の施設
+    if not nm.startswith(UNNAMED) and s["shape"] == "point" and s["origin"] == "osm" and not shop and not water_tower:
         for rx, want, label in NAME_RULES:
             if rx.search(nm) and not (c & want):
                 out.append(Finding(s["id"], "name_category", f"名前は「{label}」に見えるが種別は「{s['catname']}」"))
                 break
     if nm and not nm.startswith(UNNAMED) and FACILITY_NAME.search(nm) and not (c & FACILITY_OK):
         out.append(Finding(s["id"], "name_facility", f"「{nm}」は別の用途に見えるが種別は「{s['catname']}」"))
-    if nm and not nm.endswith("駅") and TRUNK_NAME.search(nm) and c & {"slope_street", "station"}:
+    trunk_cats = {"slope_street"} if INTERSECTION_NAME.search(nm) else {"slope_street", "station"}
+    if nm and not nm.endswith("駅") and TRUNK_NAME.search(nm) and c & trunk_cats:
         out.append(Finding(s["id"], "trunk_road", f"「{nm}」は幹線道路に見えるが種別は「{s['catname']}」"))
     if "shrine_temple" in c and WORSHIP_NOT_TEMPLE.search(nm):
         out.append(Finding(s["id"], "worship_not_temple", f"「{nm}」が寺社の種別"))
-    if nm and not nm.startswith(UNNAMED) and ENGLISH_ONLY.match(nm) and re.search(r"[A-Za-z]{3}", nm):
+    if nm and not nm.startswith(UNNAMED) and not shop and ENGLISH_ONLY.match(nm) and re.search(r"[A-Za-z]{3}", nm):
         out.append(Finding(s["id"], "english_name", nm))
     if ";" in nm:
         out.append(Finding(s["id"], "multi_name", nm))
@@ -173,7 +184,8 @@ def check_address(s) -> list[Finding]:
     out = []
     if not s["address"]:
         if s.get("terrain_status") != "no_data":
-            out.append(Finding(s["id"], "address_missing", f"{s['area_name']}・{s['catname']}"))
+            check = "address_missing_sea" if cats(s) & SEA_NO_ADDRESS else "address_missing"
+            out.append(Finding(s["id"], check, f"{s['area_name']}・{s['catname']}"))
         return out
     w = ward_of_address(s["address"])
     if w and w != s["area_name"]:
@@ -245,8 +257,8 @@ def check_regeo(rows, lookup, workers=4, parts=1, week=0, budget_s=None) -> list
 # ---------------------------------------------------------------------------
 # 説明文の下書き
 # ---------------------------------------------------------------------------
-# 日本語ではまず使わない簡体字（日本語と同じ字は入れない）、中国語の句読点、ハングル
-SIMPLIFIED = set("这们个说时为发对现实经动进车东门问间关开长马鸟鱼见贝页头买卖两乐书认识让话谈请读语记样么吗呢啊过还没给从并应该业产术际计设历岁华丽众优这边轻场处网电视风饭")
+# 日本語ではまず使わない簡体字（日本語と同じ字は入れない。「没」は戦没者・没収などで使うので外した）、中国語の句読点、ハングル
+SIMPLIFIED = set("这们个说时为发对现实经动进车东门问间关开长马鸟鱼见贝页头买卖两乐书认识让话谈请读语记样么吗呢啊过还给从并应该业产术际计设历岁华丽众优这边轻场处网电视风饭")
 FOREIGN_RE = re.compile(r"[，；]|[가-힣]")          # 「，」は中国語の読点（日本語は「、」）
 GARBLED = re.compile(r"\ufffd|\?{2,}|[\u0080-\u009f]")          # 文字化け（置換文字・「??」・制御文字）
 # 根拠を示せない様子・時間帯の記述（2026-10-29。例：「日中は多くの通勤客や観光客で賑わい、夜間も…人通りは比較的多い」）
