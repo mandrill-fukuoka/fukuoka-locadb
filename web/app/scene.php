@@ -238,6 +238,65 @@ function interpret_by_keywords(string $scene): array {
             'travel_mode' => $mode, 'area' => $area, 'near' => $near, 'kinds' => $kindHint['kinds'], 'notes' => $notes];
 }
 
+// 正規表現を、いちばん外側の「|」で候補に分ける（かっこ・[] の中の | は分けない）
+function scene_alternatives(string $re): array {
+    $out = ['']; $depth = 0; $class = false;
+    foreach (mb_str_split($re) as $ch) {
+        if ($ch === '[') $class = true;
+        elseif ($ch === ']') $class = false;
+        elseif (!$class && $ch === '(') $depth++;
+        elseif (!$class && $ch === ')') $depth--;
+        elseif (!$class && $ch === '|' && $depth === 0) { $out[] = ''; continue; }
+        $out[count($out) - 1] .= $ch;
+    }
+    return $out;
+}
+
+// 地名を伏せた文から、読めた語を空白にした残りを返す（'unparsed' を作るためだけに使う。検索の条件は変えない）
+//   語の一部が切れ端で残らないよう（海辺→「辺」・町並み→「並み」）、すべての辞書のすべての候補を元の文に当てて、
+//   当たった範囲をまとめて伏せる（正規表現の「|」は先に書いた短い候補が勝つので、候補を1つずつ当てる）
+function scene_unread_rest(string $masked): string {
+    $dicts = array_merge(array_values(scene_group_words()), array_values(scene_tag_words()));
+    foreach (scene_kind_words() as $rows) foreach ($rows as $r) $dicts[] = $r[0];
+    // 地名、流れの言い方・否定・時間帯の語も、読んだ語として伏せる
+    $dicts[] = '◆+|(人|人通り|人影|人けも?|賑わい|活気)(が|は|の)?(いない|おらず|少な|ほとんどいな|ない|なく)|閑散|ひっそり|さびれ|早朝|明け方|未明|夜明け前|夜明け|深夜|真夜中|を抜けて|抜けて|を通って|通って|を経由|経由|を越えて|越えて|から|まで';
+    $read = [];   // 伏せるバイト位置
+    foreach ($dicts as $re) {
+        foreach (scene_alternatives($re) as $alt) {
+            if (!preg_match_all("/$alt/u", $masked, $m, PREG_OFFSET_CAPTURE)) continue;
+            foreach ($m[0] as [$word, $at]) for ($i = 0; $i < strlen($word); $i++) $read[$at + $i] = true;
+        }
+    }
+    // 読めた語のすぐ後ろに続く語尾（懐かし「い」）と助詞1つ（公園「の」）、位置などを添えるだけの語も伏せる。
+    //  次の語まで食べないように：語尾は、後ろがひらがなの語に続かないときだけ。助詞は1つだけ（「と」は後ろがひらがななら語の頭とみなす）。
+    //  語尾は後戻りをさせない正規表現にする（長い入力で時間がかからないように）
+    $verb = '(?>(?:としている|とした|として|とする|していた|している|された|させる|られる|していく|して|した|する|せる|れる|ていた|ている|てる|ある|っぽい|らしい|い|く|き|す|る|た|て)*)(?!(?![のをがにではもへや])\p{Hiragana})';
+    $particle = '[なのをがにではもへや]|と(?!\p{Hiragana})';
+    $near = '(?:の|が)(?:ある|いる)(?!\p{Hiragana})|(?:の|が)?見える?|の?(?:周辺|付近|辺り|近辺|界隈|近く)';   // 間に「の」などがあってもよい語
+    // 直接くっついているときだけ伏せる語（線路「沿い」、高層「ビル」。「工場の裏手」の「裏」は伏せない）
+    $glued = '[前裏]|沿い|通り|地帯|一帯|的|風(?=[のなに]|\s|$)|込[むみん]|ビル(?![ァ-ヶー])|ヤード(?![ァ-ヶー])';
+    foreach (array_keys($read) as $i) {
+        $at = $i + 1;
+        if (isset($read[$at])) continue;   // 読めた範囲の終わりだけを見る
+        $eat = function (string $re) use ($masked, &$read, &$at): bool {
+            if (!preg_match("/\\G(?:$re)/u", $masked, $m, 0, $at) || $m[0] === '') return false;
+            for ($j = 0; $j < strlen($m[0]); $j++) $read[$at + $j] = true;
+            $at += strlen($m[0]);
+            return true;
+        };
+        while ($eat("$near|$glued"));
+        $eat($verb);
+        $eat($particle);   // 1つだけ（くり返すと「公園ののこぎり屋根」の2つ目の「の」まで落ちる）
+        while ($eat($near)) { $eat($verb); $eat($particle); }
+    }
+    $rest = ''; $at = 0;
+    foreach (mb_str_split($masked) as $ch) {
+        $rest .= isset($read[$at]) ? ' ' : $ch;
+        $at += strlen($ch);
+    }
+    return $rest;
+}
+
 // 場所を探す：入力欄の文 → 検索条件（辞書と規則だけ。AI・APIは使わない）
 //   名前・住所で1件も見つからなかったときに使う。景観・雰囲気・区・種類を語から読み、読めなかった語（辞書にない語）も返す。
 //   返り値：
@@ -263,17 +322,10 @@ function scene_to_conditions(string $q): array {
     $kindHint = scene_kinds($q, array_slice($groups, 0, 4));
     $flowWords = (bool)preg_match('/から|抜けて|通って|経由|越えて|→|＞|>|を経て|を過ぎ|へ向か|まで/u', $q);
     // 読めなかった語：読めた語・地名・助詞を取り除いた残り（2字以上）
-    $rest = $masked;
-    $dicts = array_merge(array_values(scene_group_words()), array_values(scene_tag_words()));
-    foreach (scene_kind_words() as $rows) foreach ($rows as $r) $dicts[] = $r[0];
-    foreach ($dicts as $re) $rest = preg_replace("/($re)/u", ' ', $rest) ?? $rest;
-    $rest = preg_replace('/◆+/u', ' ', $rest) ?? $rest;
-    // 流れの言い方・否定・時間帯の語も、辞書で読んだ語として取り除く
-    $rest = preg_replace('/(人|人通り|人影|人けも?|賑わい|活気)(が|は|の)?(いない|おらず|少な|ほとんどいな|ない|なく)|閑散|ひっそり|さびれ|早朝|明け方|未明|夜明け前|深夜|真夜中|を抜けて|抜けて|を通って|通って|を経由|経由|を越えて|越えて|から|まで/u', ' ', $rest) ?? $rest;
-    $parts = preg_split('/[\s、。,\/・→＞>「」『』()（）]+|(?:の|が|を|に|で|と|は|も|へ|や)(?=[\p{Han}\p{Katakana}ー])|(?<=[\p{Han}\p{Katakana}ー])(?:の|が|を|に|で|と|は|も|へ|や)$/u', $rest, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $parts = preg_split('/[\s、。,\/・→＞>「」『』()（）]+|(?:の|が)(?:ある|いる)(?!\p{Hiragana})|(?:の|が|を|に|で|と|は|も|へ|や)(?=[\p{Han}\p{Katakana}ー])|(?<=[\p{Han}\p{Katakana}ー])(?:の|が|を|に|で|と|は|も|へ|や)(?=\s|$)|(?<=\p{Han}\p{Hiragana})(?:の|を|に|で)(?=\s|$)/u',
+        scene_unread_rest($masked), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     $unparsed = [];
     foreach ($parts as $w) {
-        $w = preg_replace('/^[なのいたしてでにをがはもへや]+/u', '', trim($w)) ?? $w;   // 読めた語の語尾（静か「な」など）を落とす
         if (mb_strlen($w) < 2 || mb_strlen($w) > 20 || !preg_match('/[\p{Han}\p{Katakana}\p{Latin}]/u', $w)) continue;
         $unparsed[$w] = $w;
         if (count($unparsed) >= 5) break;
