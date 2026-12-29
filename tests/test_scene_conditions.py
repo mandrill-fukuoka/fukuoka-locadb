@@ -1,5 +1,6 @@
 """場所を探す：入力欄の文を辞書で条件に読み替える（scene_to_conditions。DBなし。順3、2026-11-20）"""
 import json
+import time
 import pathlib
 import subprocess
 
@@ -94,3 +95,17 @@ def test_every_dictionary_word_is_removed_whole():
     frames = ["{}", "{}の倉庫", "海辺の{}", "{}沿いの道", "静かな{}", "{}が見える公園", "{}と神社"]
     got = unparsed_all([f.format(w) for w in words for f in frames])
     assert {q: u for q, u in got.items() if u} == {}
+
+
+def test_words_after_a_read_word_are_not_eaten():
+    """読めた語の後ろを消しすぎて、次の語が消えたり欠けたりしない（独立検査で見つかった例）"""
+    expect = {"公園のすし屋": ["すし屋"], "海のすし屋": ["すし屋"], "公園すし屋": ["すし屋"], "公園風力発電": ["風力発電"],
+              "公園風鈴まつり": ["風鈴まつり"], "駅とんこつラーメン屋": ["とんこつラーメン屋"],
+              "海もきれいなカフェ": ["きれいなカフェ"], "海もみえるカフェ": ["みえるカフェ"]}
+    assert unparsed_all(list(expect)) == expect
+
+
+def test_long_input_does_not_backtrack():
+    start = time.monotonic()
+    unparsed_all([("海" + "した" * 20 + "ん") * 60])
+    assert time.monotonic() - start < 3
