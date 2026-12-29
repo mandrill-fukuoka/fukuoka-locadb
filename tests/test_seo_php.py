@@ -12,6 +12,7 @@ $_SERVER['SCRIPT_NAME'] = '/x/index.php'; $_SERVER['REQUEST_METHOD'] = 'GET';
 require __DIR__ . '/lib.php';
 $a = ['area_code' => 'fuk-chuo', 'category_name' => '神社', 'address' => '福岡市中央区天神1-1', 'summary' => "朝の参道が静かな\n神社。"];
 $out = ['desc' => seo_description($a, [['item' => '創設・開設年', 'value' => '1600年']]),
+        'city' => seo_description(['area_code' => 'fuk-chuo', 'category_name' => '公園'], [['item' => '管理者・所有者', 'value' => '福岡市']]),
         'long' => mb_strlen(seo_description(['area_code' => 'x', 'category_name' => '海岸', 'summary' => str_repeat('あ', 300)]))];
 foreach ([['index' => true, 'canonical' => 'spot.php?id=3', 'description' => 'd'], [], ['index' => false]] as $i => $m) {
     ob_start(); page_header('t', '', $m); $h = ob_get_clean();
@@ -50,3 +51,4 @@ def test_description_is_built_from_facts_and_trimmed():
     o = run(True)
     assert o["desc"] == "福岡市中央区の神社。福岡市中央区天神1-1。朝の参道が静かな 神社。創設・開設年：1600年。"
     assert o["long"] <= 140
+    assert o["city"] == "福岡市中央区の公園。管理者・所有者：福岡市。"
