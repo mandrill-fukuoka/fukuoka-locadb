@@ -247,3 +247,76 @@ def test_apply_reopens_resolved_when_seen_again(db, tmp_path):
     db.execute("update spot_checks set status='resolved' where check_code='name_category'"); db.commit()
     verify.main(["--apply", "--out", str(tmp_path / "o2")])
     assert db.execute("select status from spot_checks where check_code='name_category'").fetchone()["status"] == "open"
+
+
+def test_japanese_kanji_is_not_foreign():
+    p = _places()
+    s = S(name="慰霊碑")
+    body = "慰霊碑は中央区の住宅地にある。戦没者をまつる碑で、周りは低い塀と植え込みに囲まれ、手前は舗装された小さな空き地になっている。"
+    assert "sum_foreign" not in checks(check_summary(s, note(body), p))
+    found = check_summary(s, note(body + "两处设这。"), p)
+    assert [f.detail for f in found if f.check == "sum_foreign"] == ["「两处设这」"]
+
+
+def test_name_rules_skip_shops():
+    for name, cat in [("うどん大学", "restaurant"), ("海鮮居酒屋 おちょこ 薬院", "restaurant"), ("筑前堀", "restaurant"),
+                      ("パセオ 野間大池", "supermarket"), ("リサイクルマート大橋", "zakka_shop"), ("桃色学園", "bar"),
+                      ("珈琲駅", "cafe"), ("古着の天神橋", "fashion_shop"), ("本の公園", "bookstore"), ("花の庭園", "other_shop")]:
+        assert checks(check_category(S(name=name, category=cat))) == [], name
+
+
+def test_name_rules_allowed_combinations():
+    assert checks(check_category(S(name="市立曲渕小学校", category="ruins"))) == []
+    assert checks(check_category(S(name="旧大名小学校", category="vacant"))) == []
+    assert checks(check_category(S(name="名島城址公園", category="castle"))) == []
+    assert checks(check_category(S(name="シーサイドももち海浜公園", category="beach"))) == []
+    assert checks(check_category(S(name="新宮町人丸配水池", category="industrial_structure"))) == []
+    # 疑わしいものは指摘を続ける
+    assert checks(check_category(S(name="福博であい橋", category="station"))) == ["name_category"]
+    assert checks(check_category(S(name="福岡貨物ターミナル駅", category="factory"))) == ["name_category"]
+    assert checks(check_category(S(name="紅葉山公園・紅葉八幡宮", category="park"))) == ["name_category"]
+    assert checks(check_category(S(name="人丸池", category="industrial_structure"))) == ["name_category"]
+    assert checks(check_category(S(name="曲渕小学校", category="park"))) == ["name_category"]
+
+
+def test_address_missing_by_the_sea_is_info():
+    for cat in ("breakwater", "coast", "island", "beach", "port", "fishing_port", "lighthouse", "harbour_structure"):
+        found = check_address(S(category=cat, address=None))
+        assert [(f.check, f.severity) for f in found] == [("address_missing_sea", "info")], cat
+    assert checks(check_address(S(category="park", extra_categories=["coast"], address=None))) == ["address_missing_sea"]
+    for cat in ("shrine_temple", "river", "alley", "restaurant", "seaside_parking"):
+        found = check_address(S(category=cat, address=None))
+        assert [(f.check, f.severity) for f in found] == [("address_missing", "warn")], cat
+    assert checks(check_address(S(category="island", address=None, terrain_status="no_data"))) == []
+
+
+def test_english_shop_names_are_normal():
+    for cat in ("restaurant", "cafe", "bar", "fashion_shop", "bookstore", "zakka_shop", "supermarket", "other_shop"):
+        assert checks(check_category(S(name="Blue Bottle", category=cat))) == [], cat
+    assert checks(check_category(S(name="Hatsumura Building", category="warehouse"))) == ["english_name"]
+
+
+def test_intersection_in_station_is_not_trunk_road():
+    for name in ("天神西通り・国体道路の交差点", "警固本通り・国体道路の交差点（大名一丁目側）"):
+        assert checks(check_category(S(name=name, category="station", origin="manual"))) == [], name
+    assert checks(check_category(S(name="国体道路の交差点", category="slope_street", shape="line"))) == ["trunk_road"]
+    assert checks(check_category(S(name="県道54号", category="station"))) == ["trunk_road"]
+
+
+def test_dismissed_address_missing_is_carried_over_to_the_sea_check(db, tmp_path):
+    """海辺の住所なしを別のチェックに分けても、人が「問題なし」とした指摘は open で出し直さない"""
+    _world_with_findings(db, tmp_path)
+    verify.main(["--apply", "--out", str(tmp_path / "o1")])
+    sid = db.execute("select id from spots where category <> 'breakwater' order by id limit 1").fetchone()["id"]
+    db.execute("delete from spot_checks where spot_id=%s and check_code like 'address_missing%%'", (sid,))
+    db.execute("update spots set category='breakwater', address=null, terrain_status='ok' where id=%s", (sid,))
+    detail = db.execute("select a.name || '・' || c.name d from spots s join areas a on a.code=s.area_code "
+                        "join spot_categories c on c.code=s.category where s.id=%s", (sid,)).fetchone()["d"]
+    db.execute("insert into spot_checks (spot_id, check_code, target, severity, label, detail, fkey, status) values "
+               "(%s,'address_missing','address','warn','住所が空（陸上の地点）',%s,%s,'dismissed')",
+               (sid, detail, f"address_missing||{detail}"))
+    db.commit()
+    verify.main(["--apply", "--out", str(tmp_path / "o2")])
+    rows = db.execute("select check_code, severity, status from spot_checks where spot_id=%s and check_code like 'address_missing%%'",
+                      (sid,)).fetchall()
+    assert [(r["check_code"], r["severity"], r["status"]) for r in rows] == [("address_missing_sea", "info", "dismissed")]
