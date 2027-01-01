@@ -1,4 +1,5 @@
 """回帰テスト：登録地の自動チェック（locadb/verify.py。読み取りのみ）"""
+import csv
 import json
 
 from locadb import verify
@@ -320,3 +321,32 @@ def test_dismissed_address_missing_is_carried_over_to_the_sea_check(db, tmp_path
     rows = db.execute("select check_code, severity, status from spot_checks where spot_id=%s and check_code like 'address_missing%%'",
                       (sid,)).fetchall()
     assert [(r["check_code"], r["severity"], r["status"]) for r in rows] == [("address_missing_sea", "info", "dismissed")]
+
+
+def test_part_of_a_longer_word_is_not_a_place_name():
+    """別の語の一部（司書記念碑・ウエストウイング）を地点名と読んで、距離の誤りにしない（2027-01-01）"""
+    p = PlaceIndex([S(id=10, name="記念碑", lat=33.70, lon=130.50), S(id=11, name="ウエスト", lat=33.60, lon=130.47),
+                    S(id=12, name="マリンタワー", lat=33.60, lon=130.47)])
+    s = S(name="もみじ谷", lat=33.5600, lon=130.4300)
+    base = "もみじ谷は中央区の斜面にある緑地。木々に囲まれ、足元は土と落ち葉で、見通しは利きにくい。"
+    for tail in ("司書記念碑(165m)があります。", "ウエストウイングが400m以内にあります。"):
+        found = checks(check_summary(s, note(base + tail), p))
+        assert "sum_distance" not in found and "sum_far_place" not in found, tail
+    for tail in ("ウエストまで300mです。", "近くのマリンタワーは300m先。", "ウエスト・マリンタワーが300m先。"):
+        assert "sum_distance" in checks(check_summary(s, note(base + tail), p)), tail
+
+
+def test_summary_md_counts_published_and_drafts_apart(tmp_path):
+    spots = [S(id=1, code="A", name="今泉公園", catname="公園"), S(id=2, code="B", name="薬院公園", catname="公園")]
+    pub = {"spot_id": 1, "note_id": None, "source": "published", "prompt_version": None, "body": "小さな公園。"}
+    draft = {"spot_id": 2, "note_id": 7, "source": "laya", "prompt_version": "v4", "body": "小さな公園。"}
+    same = dict(draft, spot_id=1, note_id=8)                      # 公開中と同じ指摘の下書きがあっても、公開中は消えない
+    notes = [same, pub, draft]
+    found = run_checks(spots, notes, [])
+    md = verify.write_outputs(found, spots, notes, tmp_path, "https://example.invalid/")
+    assert "公開中の説明文 1 ／ 採用待ちの下書き 2" in md
+    assert "| 公開中 | 1 | 1 | 100% |" in md and "| laya:v4 | 2 | 2 | 100% |" in md and "published:-" not in md
+    rows = list(csv.DictReader(open(tmp_path / "findings.csv", encoding="utf-8-sig")))
+    got = {(r["地点名"], r["版"], r["説明文（先頭200字）"]) for r in rows if r["対象"] == "summary"}
+    assert got == {("今泉公園", "公開中", "小さな公園。"), ("今泉公園", "laya:v4", "小さな公園。"),
+                   ("薬院公園", "laya:v4", "小さな公園。")}
