@@ -489,3 +489,51 @@ def test_read_collects_logistics_and_noise_sources(db, tmp_path):
     r = rows(db)[temple["id"]]
     assert 40 < r["toilet_m"] < 60 and 80 < r["convenience_m"] < 100 and 50 < r["rail_m"] < 60
     assert r["runway_m"] > 1000 and r["parking_m"] is None
+
+
+def test_town_name_drops_dash_only_values():
+    """地理院の町名が横線だけ（町丁目なし）なら空にする。名前の中の長音は残す（2027-01-01）"""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from locadb import address
+    cases = {"−": "", "－": "", "-": "", "": "", "天神一丁目": "天神一丁目", "ももち浜ー丁目": "ももち浜ー丁目"}
+    assert {k: address.town_name(k) for k in cases} == cases
+    d = Path(tempfile.mkdtemp())
+    try:                                                          # lib.php は config.php を読むので、写して試す
+        for f in ("lib.php", "scene.php"):
+            shutil.copy(Path(__file__).resolve().parent.parent / "web/app" / f, d / f)
+        (d / "config.php").write_text("<?php return [];")
+        (d / "t.php").write_text("<?php $_SERVER['SCRIPT_NAME'] = '/x/spot.php'; require __DIR__ . '/lib.php';"
+                                 " echo json_encode(array_map('gsi_town', json_decode(file_get_contents('php://stdin'), true)),"
+                                 " JSON_UNESCAPED_UNICODE);")
+        out = subprocess.run(["php", str(d / "t.php")], input=json.dumps(list(cases)),
+                             capture_output=True, text=True, check=True).stdout
+    finally:
+        shutil.rmtree(d)
+    assert json.loads(out) == list(cases.values())
+
+
+def test_address_saved_with_a_dash_is_looked_up_again(db, tmp_path, monkeypatch):
+    """横線が付いたまま保存した住所と名前（糸島市−、（無名）…（−））は、次の住所の取得で直る"""
+    from locadb import address
+    w = World()
+    w.point(20, LON, LAT, railway="station", name="和白駅", public_transport="station")
+    w.point(21, LON + 0.004, LAT, natural="beach")
+    w.point(22, LON + 0.006, LAT, natural="beach")
+    w.run(db, tmp_path)
+    a, b = [r["id"] for r in db.execute("select id from spots where category='beach' order by ST_X(geom::geometry)")]
+    catname = db.execute("select name from spot_categories where code='beach'").fetchone()["name"]
+    db.execute("update spots set address='糸島市−', name=%s where id=%s", (f"（無名）{catname}（糸島市−）", a))
+    db.execute("update spots set address='福岡市西区−', name=%s where id=%s", (f"（無名）{catname}（−）", b))
+    db.execute("update spots set address='福岡市東区和白一丁目' where category='station'")
+    db.commit()
+    towns = {round(LON + 0.004, 4): "糸島市", round(LON + 0.006, 4): "福岡市西区"}
+    monkeypatch.setattr(address, "lookup", lambda lon, lat, session=None: towns.get(round(lon, 4)))
+    st = address.run()
+    assert st["target"] == 2
+    got = {r["id"]: (r["address"], r["name"]) for r in db.execute("select id, address, name from spots")}
+    assert got[a] == ("糸島市", f"（無名）{catname}（糸島市）")
+    assert got[b] == ("福岡市西区", f"（無名）{catname}（和白駅付近）")
+    assert address.run()["target"] == 0

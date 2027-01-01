@@ -14,6 +14,14 @@ from .db import connect, job
 URL = "https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress"
 MUNI = {"40131": "福岡市東区", "40132": "福岡市博多区", "40133": "福岡市中央区", "40134": "福岡市南区",
         "40135": "福岡市西区", "40136": "福岡市城南区", "40137": "福岡市早良区", **region.MUNI_NAMES}   # 都市圏16市町（2026-12-15）
+# 町丁目がない場所（海上・島など）では、町名に横線だけが返る（「－」のほか「−」U+2212 もある）
+DASHES = "-‐‑‒–—―−－"
+
+
+def town_name(lv01: str | None) -> str:
+    """地理院の町名。横線だけのときは「町名なし」（空）にする。長音「ー」は横線に数えない"""
+    t = (lv01 or "").strip()
+    return "" if all(c in DASHES for c in t) else t.replace("－", "")
 
 
 def lookup(lon: float, lat: float, session=requests) -> str | None:
@@ -24,8 +32,7 @@ def lookup(lon: float, lat: float, session=requests) -> str | None:
             if r.status_code == 200:
                 res = (r.json() or {}).get("results") or {}
                 muni = MUNI.get(res.get("muniCd", ""), "")
-                town = (res.get("lv01Nm") or "").replace("－", "")
-                return (muni + town) or None
+                return (muni + town_name(res.get("lv01Nm"))) or None
         except (requests.RequestException, ValueError):
             pass
         time.sleep(2 * (attempt + 1))
@@ -54,8 +61,9 @@ def run(run_id: int | None = None, limit: int = 20000) -> dict:
             """select s.id, s.name, s.category, sc.name catname, ST_X(s.geom::geometry) lon, ST_Y(s.geom::geometry) lat
                  from spots s join spot_categories sc on sc.code = s.category
                 where s.data_status <> 'archived'
-                  and (s.address is null or s.address_at < (select max(h.at) from spot_history h
-                                                             where h.spot_id = s.id and h.event = 'moved'))
+                  and (s.address is null or s.address ~ '[−－]$'     -- 横線が付いたまま保存した住所は引き直す
+                       or s.address_at < (select max(h.at) from spot_history h
+                                           where h.spot_id = s.id and h.event = 'moved'))
                 order by s.id limit %s""", (limit,)).fetchall()
         ok = ng = 0
         batch = []
@@ -78,8 +86,12 @@ def run(run_id: int | None = None, limit: int = 20000) -> dict:
                     continue
                 town = addr.split("区", 1)[-1] if "区" in addr else addr
                 new_name = None
-                if r["name"].startswith("（無名）") and town:
-                    new_name = f"（無名）{r['catname']}（{town}）"
+                if r["name"].startswith("（無名）"):
+                    if town:
+                        new_name = f"（無名）{r['catname']}（{town}）"
+                    elif r["name"].endswith(("−）", "－）")):   # 「（無名）種別（−）」は外し、目印があれば目印の名前にする
+                        new_name = f"（無名）{r['catname']}"
+                        no_addr.append(r)
                 batch.append((addr, new_name, new_name, r["id"]))
                 ok += 1
                 if len(batch) >= 200:

@@ -286,6 +286,10 @@ const GSI_MUNI = ['40131' => '福岡市東区', '40132' => '福岡市博多区',
                   '40223' => '古賀市', '40224' => '福津市', '40230' => '糸島市', '40231' => '那珂川市', '40341' => '糟屋郡宇美町',
                   '40342' => '糟屋郡篠栗町', '40343' => '糟屋郡志免町', '40344' => '糟屋郡須恵町', '40345' => '糟屋郡新宮町',
                   '40348' => '糟屋郡久山町', '40349' => '糟屋郡粕屋町'];
+// 地理院の町名。町丁目がない場所で返る横線だけの値（「－」「−」）は空にする（locadb/address.py の town_name と同じ）
+function gsi_town(string $t): string {
+    return preg_match('/^[\s\-‐‑‒–—―−－]*$/u', $t) ? '' : str_replace('－', '', $t);
+}
 function gsi_address(float $lat, float $lon): ?string {
     $ch = curl_init('https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?'
                     . http_build_query(['lat' => sprintf('%.6f', $lat), 'lon' => sprintf('%.6f', $lon)]));
@@ -297,7 +301,7 @@ function gsi_address(float $lat, float $lon): ?string {
     if ($res === false || $code !== 200) return null;
     $r = json_decode((string)$res, true)['results'] ?? null;
     if (!is_array($r)) return null;
-    $addr = (GSI_MUNI[$r['muniCd'] ?? ''] ?? '') . str_replace('－', '', (string)($r['lv01Nm'] ?? ''));
+    $addr = (GSI_MUNI[$r['muniCd'] ?? ''] ?? '') . gsi_town((string)($r['lv01Nm'] ?? ''));
     return $addr !== '' ? $addr : null;
 }
 const MODE_LABEL = ['walk' => '徒歩', 'car' => '車', 'mixed' => '徒歩＋車', 'any' => '指定なし'];
