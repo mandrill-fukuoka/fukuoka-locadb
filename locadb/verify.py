@@ -523,10 +523,10 @@ def run_checks(spots, notes, pairs, regeo=None) -> list[Finding]:
     for s, n in sp:
         found += check_summary(s, n, places)
     found += check_summary_corpus([(a, n) for a, n in sp if n.get("source") != "published"])   # 定型・重複は下書きだけ
-    # 同じ地点・同じチェック・同じ内容は1つに
+    # 同じ地点・同じ説明文・同じチェック・同じ内容は1つに（下書きと公開中は分けて残す）
     uniq, seen = [], set()
     for x in found:
-        k = (x.spot_id, x.check, x.detail)
+        k = (x.spot_id, x.check, x.detail, x.note_id)
         if k not in seen:
             seen.add(k); uniq.append(x)
     return uniq
