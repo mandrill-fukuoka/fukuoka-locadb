@@ -285,7 +285,16 @@ DIST_AFTER = re.compile(r"^(?P<gap>[^、。,]{0,12}?)(?:約|およそ)?\s*(?P<n>
 NOT_DISTANCE = re.compile(r"標高|高さ|幅|長さ|勾配|高低差|深さ|面積|広さ|全長|直径")
 
 
-GENERIC_NAME = re.compile(r"駐車場|駐輪場|公民館|集会所|児童公園|ポケットパーク|広場|商店街|バス停|公衆トイレ")
+GENERIC_NAME = re.compile(r"駐車場|駐輪場|公民館|集会所|児童公園|ポケットパーク|広場|商店街|バス停|公衆トイレ|"
+                          r"記念碑|慰霊碑|忠魂碑|供養塔|展望台")
+# カタカナだけの地点名は、前後もカタカナなら別の語の一部（店名「ウエスト」と「ウエストウイング」）。中黒「・」は区切りとして扱う
+KATAKANA = re.compile(r"[ァ-ヺー]+")
+
+
+def _part_of_word(text: str, m) -> bool:
+    if not KATAKANA.fullmatch(m.group(0)):
+        return False
+    return any(ch and KATAKANA.fullmatch(ch) for ch in (text[max(0, m.start() - 1):m.start()], text[m.end():m.end() + 1]))
 
 
 class PlaceIndex:
@@ -309,7 +318,7 @@ class PlaceIndex:
         return min(max(0.0, dist_m(lat, lon, a, o) - e / 2) for a, o, e in self.pos[name])
 
     def mentions(self, text):
-        return list(self.rx.finditer(text)) if self.rx else []
+        return [m for m in self.rx.finditer(text) if not _part_of_word(text, m)] if self.rx else []
 
 
 def _num(x: str) -> float:
@@ -531,15 +540,21 @@ def write_outputs(found, spots, notes, out_dir: Path, web_base: str) -> str:
     by_id = {s["id"]: s for s in spots}
     note_ver = {n["note_id"]: f"{n['source']}:{n['prompt_version'] or '-'}" for n in notes if n["note_id"]}
     note_body = {n["note_id"]: (n["body"] or "").replace("\n", " ")[:200] for n in notes if n["note_id"]}
+    # 公開中の説明文（spots.summary）は note_id がないので、地点の id で引く
+    published = {n["spot_id"]: (n["body"] or "").replace("\n", " ")[:200] for n in notes if not n["note_id"]}
+    drafts = [n for n in notes if n["note_id"]]
     order = {c: i for i, c in enumerate(CHECKS)}
     found = sorted(found, key=lambda x: (order[x.check], by_id[x.spot_id]["code"] or ""))
     with open(out_dir / "findings.csv", "w", newline="", encoding="utf-8-sig") as fp:
         w = csv.writer(fp)
-        w.writerow(["対象", "重さ", "チェック", "地点コード", "地点名", "区", "種別", "住所", "内容", "下書きの版", "下書き（先頭200字）", "地点ページ"])
+        w.writerow(["対象", "重さ", "チェック", "地点コード", "地点名", "区", "種別", "住所", "内容", "版", "説明文（先頭200字）", "地点ページ"])
         for x in found:
             s = by_id[x.spot_id]
+            ver, body = note_ver.get(x.note_id, ""), note_body.get(x.note_id, "")
+            if x.target == "summary" and x.note_id is None:
+                ver, body = "公開中", published.get(x.spot_id, "")
             w.writerow([x.target, x.severity, CHECKS[x.check][2], s["code"], s["name"], s["area_name"], s["catname"],
-                        s["address"] or "", x.detail, note_ver.get(x.note_id, ""), note_body.get(x.note_id, ""), f"{web_base}spot.php?id={x.spot_id}"])
+                        s["address"] or "", x.detail, ver, body, f"{web_base}spot.php?id={x.spot_id}"])
     with open(out_dir / "findings.json", "w", encoding="utf-8") as fp:
         json.dump([asdict(x) | {"severity": x.severity, "target": x.target} for x in found], fp, ensure_ascii=False)
 
@@ -548,7 +563,7 @@ def write_outputs(found, spots, notes, out_dir: Path, web_base: str) -> str:
     for t in ("category", "address", "summary"):
         spots_hit[t] = len({x.spot_id for x in found if x.target == t})
     lines = ["## 自動チェック", "",
-             f"掲載中の地点 {len(spots):,} ／ 採用待ちの下書き {len(notes):,} ／ 指摘 {len(found):,} 件", "",
+             f"掲載中の地点 {len(spots):,} ／ 公開中の説明文 {len(published):,} ／ 採用待ちの下書き {len(drafts):,} ／ 指摘 {len(found):,} 件", "",
              (f"住所の引き直し：今回の対象 {REGEO_STATS['target']:,}（{REGEO_STATS['parts']}週で一巡・今週は {REGEO_STATS['week'] + 1} 番目）／ 比べた {REGEO_STATS['compared']:,} ／ 取れなかった {REGEO_STATS['failed']:,} ／ 時間切れ {REGEO_STATS['skipped']:,}\n"
               if REGEO_STATS else "住所の引き直し：今回はしていない\n"),
              f"指摘のある地点：種別 {spots_hit['category']:,} ／ 住所 {spots_hit['address']:,} ／ 説明文 {spots_hit['summary']:,}", "",
@@ -558,15 +573,19 @@ def write_outputs(found, spots, notes, out_dir: Path, web_base: str) -> str:
         ex = [x for x in found if x.check == c][:2]
         exs = " ／ ".join(f"{by_id[x.spot_id]['name'][:16]}：{x.detail[:40]}" for x in ex).replace("|", "｜")
         lines.append(f"| {tname[t]} | {'要確認' if sev == WARN else '参考'} | {label} | {cnt.get(c, 0):,} | {exs} |")
-    # 下書きの版ごとの指摘率
-    ver_total = Counter(f"{n['source']}:{n['prompt_version'] or '-'}" for n in notes)
-    ver_hit = Counter()
+    # 版ごと（公開中の説明文と、下書きの版）の指摘率
+    total = Counter(f"{n['source']}:{n['prompt_version'] or '-'}" for n in drafts)
+    hit = Counter()
     for nid in {x.note_id for x in found if x.note_id and x.severity == WARN}:
-        ver_hit[note_ver[nid]] += 1
-    if ver_total:
-        lines += ["", "### 下書きの版ごと（「要確認」の指摘がある下書き）", "", "| 版 | 下書き | 指摘あり | 割合 |", "|---|---:|---:|---:|"]
-        for v, n in sorted(ver_total.items()):
-            lines.append(f"| {v} | {n:,} | {ver_hit[v]:,} | {ver_hit[v] / n:.0%} |")
+        hit[note_ver[nid]] += 1
+    rows = [(v, n, hit[v]) for v, n in sorted(total.items())]
+    if published:
+        bad = {x.spot_id for x in found if x.target == "summary" and x.note_id is None and x.severity == WARN}
+        rows.insert(0, ("公開中", len(published), len(bad)))
+    if rows:
+        lines += ["", "### 版ごと（「要確認」の指摘がある説明文）", "", "| 版 | 説明文 | 指摘あり | 割合 |", "|---|---:|---:|---:|"]
+        for v, n, k in rows:
+            lines.append(f"| {v} | {n:,} | {k:,} | {k / n:.0%} |")
     md = "\n".join(lines) + "\n"
     (out_dir / "summary.md").write_text(md, encoding="utf-8")
     return md
