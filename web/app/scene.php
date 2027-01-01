@@ -28,7 +28,7 @@ function scene_tag_words(): array {
         'lonely' => '寂し|孤独|一人|ひとり|人気のない|誰もいない', 'low_traffic' => '人気のない|静か|誰もいない|一人|ひとり',
         'calm' => '静か|穏やか|のどか', 'lively' => '賑や|活気|人混み|雑踏', 'high_traffic' => '人混み|雑踏|人通りの多い',
         'nostalgic' => '懐かし|昭和|レトロ',
-        'night_ok' => '夜|深夜|終電|夜の街|祭り', 'neon' => 'ネオン|飲み屋|歓楽街', 'dawn_ok' => '早朝|明け方', 'sunset_ok' => '夕方|夕景|夕日|夕暮れ|黄昏',
+        'night_ok' => '夜(?!明け)|深夜|終電|夜の街|祭り', 'neon' => 'ネオン|飲み屋|歓楽街', 'dawn_ok' => '早朝|明け方|夜明け', 'sunset_ok' => '夕方|夕景|夕日|夕暮れ|黄昏',
         'narrow_street' => '路地|細い道|狭い道|裏通り', 'wide_open' => '見下ろ|開けた|見晴らし|広々',
         'sea_view' => '海沿い|海辺|海を|海が見え', 'river_view' => '川沿い|川べり|川辺|河川敷',
         'skyline' => '高層|ビル群|摩天楼', 'industrial_structure' => '工場|倉庫|コンテナ|クレーン',
@@ -203,8 +203,8 @@ function scene_tag_hits(string $masked): array {
         unset($tags['lively'], $tags['high_traffic']);
         $tags['lonely'] = 1.0; $tags['low_traffic'] = 1.0;
     }
-    // 時間帯：早朝・明け方・深夜は、人が少ない（夜の賑わいの語がなければ）
-    if (preg_match('/早朝|明け方|未明|夜明け前|深夜|真夜中/u', $masked) && !isset($tags['lively']) && !isset($tags['high_traffic'])) $tags['low_traffic'] = 1.0;
+    // 時間帯：早朝・明け方・夜明け・深夜は、人が少ない（夜の賑わいの語がなければ）
+    if (preg_match('/早朝|明け方|未明|夜明け|深夜|真夜中/u', $masked) && !isset($tags['lively']) && !isset($tags['high_traffic'])) $tags['low_traffic'] = 1.0;
     return $tags;
 }
 
