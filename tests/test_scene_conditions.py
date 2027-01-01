@@ -109,3 +109,16 @@ def test_long_input_does_not_backtrack():
     start = time.monotonic()
     unparsed_all([("海" + "した" * 20 + "ん") * 60])
     assert time.monotonic() - start < 3
+
+
+def test_dawn_is_not_night():
+    """「夜明け」は明け方。「夜」を含むが夜向き（night_ok）にはしない（2027-01-01）"""
+    code = ("require 'web/app/scene.php'; $o = []; foreach (json_decode(file_get_contents('php://stdin'), true) as $q) "
+            "$o[$q] = array_keys(scene_tag_hits($q)); echo json_encode($o, JSON_UNESCAPED_UNICODE);")
+    qs = ["夜明けの港", "夜明け前の道", "夜の港", "深夜の路地", "夜明けまで続く夜の街"]
+    out = json.loads(subprocess.run(["php", "-r", code], input=json.dumps(qs), cwd=ROOT, check=True,
+                                    capture_output=True, text=True).stdout)
+    for q in qs[:2]:
+        assert "night_ok" not in out[q] and {"dawn_ok", "low_traffic"} <= set(out[q]), (q, out[q])
+    for q in qs[2:]:
+        assert "night_ok" in out[q], (q, out[q])
