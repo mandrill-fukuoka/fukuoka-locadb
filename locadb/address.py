@@ -61,7 +61,7 @@ def run(run_id: int | None = None, limit: int = 20000) -> dict:
             """select s.id, s.name, s.category, sc.name catname, ST_X(s.geom::geometry) lon, ST_Y(s.geom::geometry) lat
                  from spots s join spot_categories sc on sc.code = s.category
                 where s.data_status <> 'archived'
-                  and (s.address is null or s.address ~ '[−－]$'     -- 横線が付いたまま保存した住所は引き直す
+                  and (s.address is null or s.address ~ '[−－]$' or s.name ~ '[−－]）$'   -- 横線が残った住所・名前は引き直す
                        or s.address_at < (select max(h.at) from spot_history h
                                            where h.spot_id = s.id and h.event = 'moved'))
                 order by s.id limit %s""", (limit,)).fetchall()
@@ -89,7 +89,7 @@ def run(run_id: int | None = None, limit: int = 20000) -> dict:
                 if r["name"].startswith("（無名）"):
                     if town:
                         new_name = f"（無名）{r['catname']}（{town}）"
-                    elif r["name"].endswith(("−）", "－）")):   # 「（無名）種別（−）」は外し、目印があれば目印の名前にする
+                    else:                     # 町名がない（区だけ）：古い括弧書きは外し、目印があれば目印の名前にする
                         new_name = f"（無名）{r['catname']}"
                         no_addr.append(r)
                 batch.append((addr, new_name, new_name, r["id"]))

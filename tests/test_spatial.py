@@ -537,3 +537,8 @@ def test_address_saved_with_a_dash_is_looked_up_again(db, tmp_path, monkeypatch)
     assert got[a] == ("糸島市", f"（無名）{catname}（糸島市）")
     assert got[b] == ("福岡市西区", f"（無名）{catname}（和白駅付近）")
     assert address.run()["target"] == 0
+    # 町名がなく区だけの、住所がまだ空の地点にも目印の名前を付ける
+    db.execute("update spots set address=null, name=%s where id=%s", (f"（無名）{catname}", b))
+    db.commit()
+    address.run()
+    assert db.execute("select name from spots where id=%s", (b,)).fetchone()["name"] == f"（無名）{catname}（和白駅付近）"
